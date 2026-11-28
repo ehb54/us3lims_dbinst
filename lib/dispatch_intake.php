@@ -164,6 +164,35 @@ function dispatch_intake_close( $link, $dbname, $files_ok, &$missit_msg )
     $ok = dispatch_affected( $link, "UPDATE `$dbname`.dispatch_request SET batchSealed = 1 WHERE dispatchRequestID IN ("
                              . implode( ',', $ids ) . ")" ) === count( $rows );
   }
+  ## The run lock (the run's autoflowStages row), then the run's analysis rows, in the global
+  ## lock order, before the stage changes. A stage that ended meanwhile (a cancel from the
+  ## desktop) is kept, and nothing is submitted for it.
+  if ( $ok && $is_cli && ! empty( $ID ) )
+  {
+    $stage = dispatch_rows_checked( $link, "SELECT autoflowID FROM `$dbname`.autoflowAnalysis WHERE requestID = ?",
+                                    'i', array( (int) $ID ) );
+    $ok = $stage !== null;
+    if ( $ok && $stage )
+    {
+      $run = (int) $stage[0]['autoflowID'];
+      $ok = dispatch_rows_checked( $link, "SELECT autoflowID FROM `$dbname`.autoflowStages WHERE autoflowID = ? FOR UPDATE",
+                                   'i', array( $run ) ) !== null
+         && ( $stage = dispatch_rows_checked( $link, "SELECT requestID, status FROM `$dbname`.autoflowAnalysis"
+                                              . " WHERE autoflowID = ? ORDER BY requestID FOR UPDATE", 'i', array( $run ) ) ) !== null;
+    }
+    if ( $ok && $stage )
+    {
+      $status = '';
+      foreach ( $stage as $row )
+        if ( (int) $row['requestID'] === (int) $ID )
+          $status = strtolower( (string) $row['status'] );
+      if ( in_array( $status, array( 'failed', 'error', 'canceled', 'complete', 'done', 'finished' ), true ) )
+      {
+        $ok = false;
+        dispatch_last_error( "the stage is already $status" );
+      }
+    }
+  }
   ## The stage holds as READY until the worker reports acceptance or failure.
   if ( $ok && $is_cli && ! empty( $ID ) )
     $ok = dispatch_affected( $link, "UPDATE `$dbname`.autoflowAnalysis SET currentHPCARID = ?, status = 'READY',
