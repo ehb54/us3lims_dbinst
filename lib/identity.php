@@ -17,26 +17,27 @@ function lims_password_matches( array $row, $passwd, $pam, &$error = null )
 // Confirms that $passwd belongs to the account $personID, as sign-in would accept it: the
 // credential matches, and the account is activated and enabled. A PAM account is checked
 // through PAM when the instance enables it. Changes nothing.
-// array( 'ok' => bool, 'reason' => for the server log only ).
+// array( 'ok' => bool, 'method' => 'password' or 'pam', 'reason' => for the server log only ).
 function lims_confirm_person( $link, $personID, $passwd, $enable_PAM )
 {
   $stmt = mysqli_prepare( $link, 'SELECT password, userNamePAM, authenticatePAM, activated, account_enabled'
                                . ' FROM people WHERE personID = ?' );
   if ( !$stmt )
-    return array( 'ok' => false, 'reason' => 'people lookup failed: ' . mysqli_error( $link ) );
+    return array( 'ok' => false, 'method' => '', 'reason' => 'people lookup failed: ' . mysqli_error( $link ) );
   $id = (int) $personID;
   mysqli_stmt_bind_param( $stmt, 'i', $id );
   $row = mysqli_stmt_execute( $stmt ) ? mysqli_fetch_assoc( mysqli_stmt_get_result( $stmt ) ) : null;
   mysqli_stmt_close( $stmt );
   if ( !$row )
-    return array( 'ok' => false, 'reason' => "no people row for $id" );
+    return array( 'ok' => false, 'method' => '', 'reason' => "no people row for $id" );
 
-  $pam = $enable_PAM && (int) $row['authenticatePAM'] === 1;
+  $pam    = $enable_PAM && (int) $row['authenticatePAM'] === 1;
+  $method = $pam ? 'pam' : 'password';
   if ( !lims_password_matches( $row, $passwd, $pam, $error ) )
-    return array( 'ok' => false, 'reason' => $pam ? "PAM authentication failed for $id: $error" : "wrong password for $id" );
+    return array( 'ok' => false, 'method' => $method, 'reason' => $pam ? "PAM authentication failed for $id: $error" : "wrong password for $id" );
   if ( (int) $row['activated'] !== 1 )
-    return array( 'ok' => false, 'reason' => "account $id is not activated" );
+    return array( 'ok' => false, 'method' => $method, 'reason' => "account $id is not activated" );
   if ( (int) $row['account_enabled'] !== 1 )
-    return array( 'ok' => false, 'reason' => "account $id is disabled" );
-  return array( 'ok' => true, 'reason' => '' );
+    return array( 'ok' => false, 'method' => $method, 'reason' => "account $id is disabled" );
+  return array( 'ok' => true, 'method' => $method, 'reason' => '' );
 }

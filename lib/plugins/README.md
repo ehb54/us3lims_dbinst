@@ -118,6 +118,8 @@ for their declared method. `$query` is the GET parameters without `plugin` and
 | `operationIdField()` | Hidden `operationID` field holding a new UUID |
 | `operationId()` | A POST action's posted operation ID, or null when none or a malformed one was sent |
 | `redirect($action, $params)` | Answer with a 303 to another action of the plugin, replacing buffered output; ignored, with a log line, once output has been flushed |
+| `confirmIdentity($password)` | `'password'` or `'pam'` when `$password` is the signed-in person's own credential, checked as sign-in checks it on an activated, enabled account; null otherwise. Changes neither the session nor the database; the reason for a refusal goes to the server log |
+| `stateDir()` | This plugin's own directory on this instance, `<state root>/<instance>/data/<id>/`: outside the code tree, kept across upgrades, group-writable for the web server and deployment account, created on first use |
 
 A form posts to `actionUrl()` of a POST action, with `csrfField()` and, when a
 repeated submission must not apply twice, `operationIdField()`. The handler
@@ -140,7 +142,7 @@ exception becomes a generic 500 page.
 
 The state directory holds `instance-id`, `deployment.json` (written by
 deployment), `enabled.json` and `license.key` (written by
-`plugin_settings.php`). It is keyed by database name, so instances that share
+`plugin_settings.php`), and `data/<id>/`, each plugin's own files (`stateDir()`). It is keyed by database name, so instances that share
 one code tree keep separate state, and it lives outside the code tree, so
 upgrades do not touch it. All writes are rename-into-place. The web server
 account needs write access to its instance directory.

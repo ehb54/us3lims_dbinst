@@ -22,13 +22,17 @@ final class RequestContext implements Context
   private $operationId;
   /** @var string|null */
   private $redirectUrl;
-  /** @var callable|null fn( string $password ): bool */
+  /** @var callable|null fn( string $password ): ?string */
   private $confirmer;
+  /** @var callable|null fn(): string */
+  private $stateDir;
 
   public function __construct( string $pluginId, string $instanceId, int $loginId, \mysqli $db,
-                               string $csrfToken = '', ?string $operationId = null, ?callable $confirmer = null )
+                               string $csrfToken = '', ?string $operationId = null, ?callable $confirmer = null,
+                               ?callable $stateDir = null )
   {
     $this->confirmer   = $confirmer;
+    $this->stateDir    = $stateDir;
     $this->pluginId    = $pluginId;
     $this->instanceId  = $instanceId;
     $this->loginId     = $loginId;
@@ -92,9 +96,19 @@ final class RequestContext implements Context
     $this->redirectUrl = $this->actionUrl( $action, $params );
   }
 
-  public function confirmIdentity( string $password ): bool
+  public function confirmIdentity( string $password ): ?string
   {
-    return $this->confirmer !== null && $password !== '' && ( $this->confirmer )( $password ) === true;
+    if ( $this->confirmer === null || $password === '' )
+      return null;
+    $method = ( $this->confirmer )( $password );
+    return $method === 'password' || $method === 'pam' ? $method : null;
+  }
+
+  public function stateDir(): string
+  {
+    if ( $this->stateDir === null )
+      throw new \RuntimeException( 'no plugin state directory' );
+    return ( $this->stateDir )();
   }
 
   public function redirectUrl(): ?string

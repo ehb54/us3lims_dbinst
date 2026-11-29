@@ -100,11 +100,15 @@ else
       $r = lims_confirm_person( $link, $login_id, $password, !empty( $GLOBALS['enable_PAM'] ) );
       if ( !$r['ok'] )
         error_log( "plugin.php: $plugin_id: identity not confirmed: {$r['reason']}" );
-      return $r['ok'];
+      return $r['ok'] ? $r['method'] : null;
+    };
+    $state = $registry->state();
+    $state_dir = function () use ( $state, $plugin_id ) {
+      return $state->pluginDir( $plugin_id );
     };
     $context = new RequestContext( $plugin_id, (string) $registry->state()->instanceId(),
                                    $login_id, $link, Dispatcher::sessionToken( $_SESSION ),
-                                   $route->operationId, $confirmer );
+                                   $route->operationId, $confirmer, $state_dir );
     // Release the session lock before plugin work; session writes after this are discarded.
     session_write_close();
     $buffers = ob_get_level();

@@ -37,10 +37,16 @@ interface Context
   public function redirect( string $action, array $params = array() ): void;
 
   /**
-   * Whether $password is the signed-in person's own credential (loginId(), never a delegated
-   * investigator), checked as sign-in checks it, password or PAM, on an activated and enabled
-   * account. It changes neither the session nor the database; a refusal's reason goes to the
-   * server log only.
+   * Confirms that $password is the signed-in person's own credential (loginId(), never a
+   * delegated investigator), checked as sign-in checks it, on an activated and enabled account.
+   * Returns how it was confirmed, 'password' or 'pam', or null when it was not. It changes
+   * neither the session nor the database; a refusal's reason goes to the server log only.
    */
-  public function confirmIdentity( string $password ): bool;
+  public function confirmIdentity( string $password ): ?string;
+
+  /**
+   * This plugin's directory for its own files on this instance: outside the code tree, kept
+   * across upgrades, and shared by the web server and the deployment account. Created on first use.
+   */
+  public function stateDir(): string;
 }

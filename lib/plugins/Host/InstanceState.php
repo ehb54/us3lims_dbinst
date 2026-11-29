@@ -28,6 +28,24 @@ final class InstanceState
     return $this->dir;
   }
 
+  /** A plugin's own directory under this instance's state, group-writable like the rest. */
+  public function pluginDir( string $pluginId ): string
+  {
+    if ( !Manifest::isPluginId( $pluginId ) )
+      throw new \RuntimeException( "invalid plugin ID $pluginId" );
+    $this->ensureDir();
+    $dir = $this->dir . '/data/' . $pluginId;
+    foreach ( array( dirname( $dir ), $dir ) as $d )
+    {
+      if ( is_dir( $d ) )
+        continue;
+      if ( !@mkdir( $d, 0770 ) && !is_dir( $d ) )
+        throw new \RuntimeException( "cannot create $d" );
+      @chmod( $d, 02770 );
+    }
+    return $dir;
+  }
+
   public static function isInstanceId( string $id ): bool
   {
     return (bool) preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D', $id );
