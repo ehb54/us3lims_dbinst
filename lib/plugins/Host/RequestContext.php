@@ -22,10 +22,13 @@ final class RequestContext implements Context
   private $operationId;
   /** @var string|null */
   private $redirectUrl;
+  /** @var callable|null fn( string $password ): bool */
+  private $confirmer;
 
   public function __construct( string $pluginId, string $instanceId, int $loginId, \mysqli $db,
-                               string $csrfToken = '', ?string $operationId = null )
+                               string $csrfToken = '', ?string $operationId = null, ?callable $confirmer = null )
   {
+    $this->confirmer   = $confirmer;
     $this->pluginId    = $pluginId;
     $this->instanceId  = $instanceId;
     $this->loginId     = $loginId;
@@ -87,6 +90,11 @@ final class RequestContext implements Context
   public function redirect( string $action, array $params = array() ): void
   {
     $this->redirectUrl = $this->actionUrl( $action, $params );
+  }
+
+  public function confirmIdentity( string $password ): bool
+  {
+    return $this->confirmer !== null && $password !== '' && ( $this->confirmer )( $password ) === true;
   }
 
   public function redirectUrl(): ?string

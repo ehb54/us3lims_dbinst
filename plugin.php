@@ -11,6 +11,7 @@
 include_once 'checkinstance.php';
 include 'config.php';
 require_once __DIR__ . '/lib/plugins/bootstrap.php';
+require_once __DIR__ . '/lib/identity.php';
 
 use USLIMS\Plugin\Host\Dispatcher;
 use USLIMS\Plugin\Host\RequestContext;
@@ -93,9 +94,17 @@ else
   try
   {
     $handler = Dispatcher::handler( $route );
-    $context = new RequestContext( $route->plugin->id, (string) $registry->state()->instanceId(),
-                                   (int) $_SESSION['loginID'], $link, Dispatcher::sessionToken( $_SESSION ),
-                                   $route->operationId );
+    $login_id  = (int) $_SESSION['loginID'];
+    $plugin_id = $route->plugin->id;
+    $confirmer = function ( $password ) use ( $link, $login_id, $plugin_id ) {
+      $r = lims_confirm_person( $link, $login_id, $password, !empty( $GLOBALS['enable_PAM'] ) );
+      if ( !$r['ok'] )
+        error_log( "plugin.php: $plugin_id: identity not confirmed: {$r['reason']}" );
+      return $r['ok'];
+    };
+    $context = new RequestContext( $plugin_id, (string) $registry->state()->instanceId(),
+                                   $login_id, $link, Dispatcher::sessionToken( $_SESSION ),
+                                   $route->operationId, $confirmer );
     // Release the session lock before plugin work; session writes after this are discarded.
     session_write_close();
     $buffers = ob_get_level();

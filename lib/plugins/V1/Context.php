@@ -35,4 +35,12 @@ interface Context
 
   /** Answer with a 303 to another action of the same plugin once the handler returns, instead of a page. */
   public function redirect( string $action, array $params = array() ): void;
+
+  /**
+   * Whether $password is the signed-in person's own credential (loginId(), never a delegated
+   * investigator), checked as sign-in checks it, password or PAM, on an activated and enabled
+   * account. It changes neither the session nor the database; a refusal's reason goes to the
+   * server log only.
+   */
+  public function confirmIdentity( string $password ): bool;
 }
