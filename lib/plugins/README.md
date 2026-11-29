@@ -8,13 +8,24 @@ root. Base LIMS runs unchanged with no packages installed.
 `plugin.php?plugin=<id>&action=<name>` is the only entry point. For every
 request core checks, in order:
 
-1. GET only (405 otherwise).
+1. GET or POST (405 otherwise).
 2. A signed-in session for this instance with user level 1 or more (401). The
    sidebar applies the same rule before it lists any plugin.
 3. The plugin is recorded for this instance, its manifest is valid, the
    administrator enabled it, and the instance license covers it (404 otherwise,
    with the reason in the server log).
 4. The action is declared in the installed manifest (404).
+5. The request uses the action's declared method (405, with an `Allow` header).
+   Stylesheets accept GET only.
+6. For POST: the form's `csrf_token` field matches the session's token, and the
+   request comes from this site (403 otherwise, before any plugin code loads).
+   An `Origin` header must name this host; without one, a `Sec-Fetch-Site`
+   header must be `same-origin`; a browser that sends neither still needs the
+   token. The token is the one `plugin_settings.php` uses. The check compares
+   `Origin` with the request's `Host`, so a proxy in front of the web server
+   must pass the browser's `Host` through (`ProxyPreserveHost On`), and the
+   site must not send `Referrer-Policy: no-referrer`, which makes browsers
+   send `Origin: null`.
 
 The menu uses the same decision (`Registry::plugins()`), so a plugin that is
 not available has no menu entry and no working links, including saved links.
@@ -37,11 +48,18 @@ always comes from the manifest.
       "id": "gmp-reports",
       "menu": { "section": "gmp", "sectionLabel": "GMP", "label": "GMP Reports", "action": "list" },
       "stylesheets": ["assets/gmp-reports.css"],
-      "actions": { "list": "USLIMS\\GmpReports\\ListReports" }
+      "actions": {
+        "list": "USLIMS\\GmpReports\\ListReports",
+        "sign": { "class": "USLIMS\\GmpReports\\SignReport", "method": "POST" }
+      }
     }
   }
 }
 ```
+
+An action given as a class name is a GET action. An action given as an object
+names its `class` and its `method`, `GET` or `POST`. The menu links to a GET
+action.
 
 Core rejects a package whose ID or version differs from the deployment record,
 whose `api` is not `1`, whose menu names an invalid section (a built-in section
@@ -76,13 +94,18 @@ supplies the heading. Each instance uses its own enablement and license state.
 ## Handler contract
 
 ```php
-interface USLIMS\Plugin\V1\Action {
+interface USLIMS\Plugin\V1\Action {          // GET actions
     public function handle(Context $context, array $query): void;
+}
+interface USLIMS\Plugin\V1\PostAction {      // POST actions
+    public function handlePost(Context $context, array $query, array $post): void;
 }
 ```
 
-Handlers are constructed without arguments. `$query` is the GET parameters
-without `plugin` and `action`. `Context` provides:
+Handlers are constructed without arguments, and must implement the interface
+for their declared method. `$query` is the GET parameters without `plugin` and
+`action`. `$post` is the form fields without `csrf_token` and `operationID`.
+`Context` provides:
 
 | Method | Value |
 |---|---|
@@ -91,8 +114,18 @@ without `plugin` and `action`. `Context` provides:
 | `db()` | The instance's existing `mysqli` connection |
 | `actionUrl($action, $params)` | Relative URL of another action of the same plugin |
 | `renderPage($title, $html)` | Show HTML inside the LIMS layout after the handler returns |
+| `csrfField()` | Hidden `csrf_token` field; every form that posts to a POST action includes it |
+| `operationIdField()` | Hidden `operationID` field holding a new UUID |
+| `operationId()` | A POST action's posted operation ID, or null when none or a malformed one was sent |
+| `redirect($action, $params)` | Answer with a 303 to another action of the plugin, replacing buffered output; ignored, with a log line, once output has been flushed |
 
-`actionUrl()` and `renderPage()` extend the three methods in the planning
+A form posts to `actionUrl()` of a POST action, with `csrfField()` and, when a
+repeated submission must not apply twice, `operationIdField()`. The handler
+keys its write on `operationId()` so a resubmission returns the first result,
+and usually ends with `redirect()` to a GET action so a reload does not post
+again.
+
+`actionUrl()`, `renderPage()` and the form methods extend the three methods in the planning
 specification so a plugin can link its own actions and use the LIMS layout
 without knowing core file paths. A handler that sends a file sets its own
 headers and echoes the bytes instead of calling `renderPage()`. A thrown

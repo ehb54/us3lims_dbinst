@@ -16,13 +16,22 @@ final class RequestContext implements Context
   private $db;
   /** @var array{title:string,html:string}|null */
   private $page;
+  /** @var string */
+  private $csrfToken;
+  /** @var string|null */
+  private $operationId;
+  /** @var string|null */
+  private $redirectUrl;
 
-  public function __construct( string $pluginId, string $instanceId, int $loginId, \mysqli $db )
+  public function __construct( string $pluginId, string $instanceId, int $loginId, \mysqli $db,
+                               string $csrfToken = '', ?string $operationId = null )
   {
-    $this->pluginId   = $pluginId;
-    $this->instanceId = $instanceId;
-    $this->loginId    = $loginId;
-    $this->db         = $db;
+    $this->pluginId    = $pluginId;
+    $this->instanceId  = $instanceId;
+    $this->loginId     = $loginId;
+    $this->db          = $db;
+    $this->csrfToken   = $csrfToken;
+    $this->operationId = $operationId;
   }
 
   public function instanceId(): string
@@ -54,5 +63,34 @@ final class RequestContext implements Context
   public function page(): ?array
   {
     return $this->page;
+  }
+
+  public function csrfField(): string
+  {
+    return "<input type='hidden' name='csrf_token' value='" . htmlspecialchars( $this->csrfToken, ENT_QUOTES ) . "' />";
+  }
+
+  public function operationIdField(): string
+  {
+    $b = random_bytes( 16 );
+    $b[6] = chr( ( ord( $b[6] ) & 0x0f ) | 0x40 );
+    $b[8] = chr( ( ord( $b[8] ) & 0x3f ) | 0x80 );
+    $id = vsprintf( '%s%s-%s-%s-%s-%s%s%s', str_split( bin2hex( $b ), 4 ) );
+    return "<input type='hidden' name='operationID' value='$id' />";
+  }
+
+  public function operationId(): ?string
+  {
+    return $this->operationId;
+  }
+
+  public function redirect( string $action, array $params = array() ): void
+  {
+    $this->redirectUrl = $this->actionUrl( $action, $params );
+  }
+
+  public function redirectUrl(): ?string
+  {
+    return $this->redirectUrl;
   }
 }

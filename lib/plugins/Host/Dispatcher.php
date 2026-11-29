@@ -2,6 +2,8 @@
 namespace USLIMS\Plugin\Host;
 
 use USLIMS\Plugin\V1\Action;
+use USLIMS\Plugin\V1\Context;
+use USLIMS\Plugin\V1\PostAction;
 
 /** The dispatcher's decision for one request. */
 final class Route
@@ -18,6 +20,14 @@ final class Route
   public $query = array();
   /** @var string absolute path of a declared stylesheet to serve instead of running a handler */
   public $stylesheet = '';
+  /** @var string the action's method, GET or POST */
+  public $method = 'GET';
+  /** @var array a POST action's form fields, without csrf_token and operationID */
+  public $post = array();
+  /** @var string|null the posted operation ID, when it is a well-formed UUID */
+  public $operationId;
+  /** @var string the Allow header for a 405 */
+  public $allow = '';
 
   public function __construct( int $status, string $reason = '' )
   {
@@ -27,10 +37,11 @@ final class Route
 }
 
 /**
- * Request checks shared by every plugin action: GET only, a signed-in
- * session for this instance, then the plugin and action through the
- * installed manifest. The browser names a plugin ID and an action; the
- * handler class always comes from the manifest.
+ * Request checks shared by every plugin action: GET or POST, a signed-in
+ * session for this instance, the plugin and action through the installed
+ * manifest, the action's declared method, and for POST the session's CSRF
+ * token and a same-site origin. The browser names a plugin ID and an action;
+ * the handler class always comes from the manifest.
  */
 final class Dispatcher
 {
@@ -52,10 +63,12 @@ final class Dispatcher
         && ( $session['instance'] ?? null ) === $instance;
   }
 
-  public function route( string $method, array $session, array $get ): Route
+  public function route( string $method, array $session, array $get, array $post = array(), array $server = array() ): Route
   {
-    if ( $method !== 'GET' )
-      return new Route( 405, 'method not allowed' );
+    if ( $method !== 'GET' && $method !== 'POST' )
+      return self::refuseMethod( 'GET, POST', "method $method not allowed" );
+    if ( $method === 'POST' && array_key_exists( 'asset', $get ) )
+      return self::refuseMethod( 'GET', 'stylesheets accept GET only' );
 
     $instance = $this->registry->config()->instance;
     if ( !self::sessionAllows( $session, $instance ) )
@@ -89,14 +102,79 @@ final class Dispatcher
     }
     if ( !isset( $plugin->manifest->actions[ $action ] ) )
       return new Route( 404, "plugin $id has no action $action" );
+    $declared = $plugin->manifest->methods[ $action ] ?? 'GET';
+    if ( $method !== $declared )
+      return self::refuseMethod( $declared, "action $action accepts $declared only" );
+    if ( $method === 'POST' )
+    {
+      $refusal = self::postRefusal( $session, $post, $server );
+      if ( $refusal !== '' )
+        return new Route( 403, $refusal );
+    }
 
     $route = new Route( 200 );
     $route->plugin = $plugin;
+    $route->method = $method;
     $route->handlerClass = $plugin->manifest->actions[ $action ];
     $query = $get;
     unset( $query['plugin'], $query['action'] );
     $route->query = $query;
+    if ( $method === 'POST' )
+    {
+      $operation = $post['operationID'] ?? null;
+      if ( is_string( $operation ) && self::isOperationId( $operation ) )
+        $route->operationId = strtolower( $operation );
+      unset( $post['csrf_token'], $post['operationID'] );
+      $route->post = $post;
+    }
     return $route;
+  }
+
+  private static function refuseMethod( string $allow, string $reason ): Route
+  {
+    $route = new Route( 405, $reason );
+    $route->allow = $allow;
+    return $route;
+  }
+
+  /**
+   * Why a POST is refused, or '' when it carries the session's CSRF token and
+   * comes from this site: an Origin header naming this host, or, without one,
+   * a Sec-Fetch-Site of same-origin when the browser sends it.
+   */
+  private static function postRefusal( array $session, array $post, array $server ): string
+  {
+    $expected = $session['csrf_token'] ?? null;
+    $posted = $post['csrf_token'] ?? null;
+    if ( !is_string( $expected ) || $expected === '' || !is_string( $posted ) || !hash_equals( $expected, $posted ) )
+      return 'missing or wrong CSRF token';
+    $host = strtolower( (string) ( $server['HTTP_HOST'] ?? '' ) );
+    $origin = $server['HTTP_ORIGIN'] ?? null;
+    if ( is_string( $origin ) )
+    {
+      $parts = parse_url( $origin );
+      $named = is_array( $parts ) && isset( $parts['host'] )
+             ? strtolower( $parts['host'] ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) : '';
+      return $named !== '' && $named === $host ? '' : 'cross-site origin ' . substr( $origin, 0, 100 );
+    }
+    $site = $server['HTTP_SEC_FETCH_SITE'] ?? null;
+    if ( is_string( $site ) && $site !== 'same-origin' )
+      return "cross-site request ($site)";
+    return '';
+  }
+
+  /** A UUID, as us3_unit_of_work::new_operation_id() and Context::operationIdField() make. */
+  public static function isOperationId( string $id ): bool
+  {
+    return (bool) preg_match( '/^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/D', $id );
+  }
+
+  /** The session's CSRF token, created when missing; the same one plugin_settings.php uses. */
+  public static function sessionToken( array &$session ): string
+  {
+    if ( !is_string( $session['csrf_token'] ?? null ) || $session['csrf_token'] === '' )
+      $session['csrf_token'] = bin2hex( random_bytes( 32 ) );
+    return $session['csrf_token'];
   }
 
   /**
@@ -121,18 +199,28 @@ final class Dispatcher
    *
    * @throws \RuntimeException when the declared handler cannot be used
    */
-  public static function handler( Route $route ): Action
+  public static function handler( Route $route ): object
   {
     require_once $route->plugin->manifest->dir . '/vendor/autoload.php';
     $class = $route->handlerClass;
     if ( !class_exists( $class ) )
       throw new \RuntimeException( "handler $class not found" );
     $reflection = new \ReflectionClass( $class );
-    if ( !$reflection->implementsInterface( Action::class ) || !$reflection->isInstantiable() )
-      throw new \RuntimeException( "handler $class does not implement " . Action::class );
+    $interface = $route->method === 'POST' ? PostAction::class : Action::class;
+    if ( !$reflection->implementsInterface( $interface ) || !$reflection->isInstantiable() )
+      throw new \RuntimeException( "handler $class does not implement $interface" );
     $constructor = $reflection->getConstructor();
     if ( $constructor !== null && $constructor->getNumberOfRequiredParameters() > 0 )
       throw new \RuntimeException( "handler $class needs constructor arguments" );
     return $reflection->newInstance();
+  }
+
+  /** Run the handler for the route's method. */
+  public static function run( object $handler, Route $route, Context $context ): void
+  {
+    if ( $route->method === 'POST' )
+      $handler->handlePost( $context, $route->query, $route->post );
+    else
+      $handler->handle( $context, $route->query );
   }
 }

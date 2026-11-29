@@ -23,4 +23,16 @@ interface Context
    * Set the status code with http_response_code() first if it is not 200.
    */
   public function renderPage( string $title, string $contentHtml ): void;
+
+  /** A hidden field with the session's CSRF token, for every form that posts to a POST action. */
+  public function csrfField(): string;
+
+  /** A hidden field with a new operation ID, so a repeated submission can return the first result. */
+  public function operationIdField(): string;
+
+  /** The posted operation ID of a POST action, or null when none or a malformed one was sent. */
+  public function operationId(): ?string;
+
+  /** Answer with a 303 to another action of the same plugin once the handler returns, instead of a page. */
+  public function redirect( string $action, array $params = array() ): void;
 }

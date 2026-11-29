@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/V1/Context.php';
 require_once __DIR__ . '/V1/Action.php';
+require_once __DIR__ . '/V1/PostAction.php';
 require_once __DIR__ . '/Host/Base64Url.php';
 require_once __DIR__ . '/Host/HostConfig.php';
 require_once __DIR__ . '/Host/License.php';

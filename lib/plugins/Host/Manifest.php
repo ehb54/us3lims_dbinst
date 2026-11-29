@@ -25,6 +25,8 @@ final class Manifest
   public $menu;
   /** @var array<string,string> action name => handler class */
   public $actions;
+  /** @var array<string,string> action name => GET or POST */
+  public $methods;
   /** @var string[] stylesheets (package-relative paths) core serves and links on the plugin's pages */
   public $stylesheets = array();
 
@@ -82,13 +84,27 @@ final class Manifest
     if ( !is_array( $actions ) || count( $actions ) === 0 )
       throw new ManifestException( 'no actions declared' );
     $m->actions = array();
-    foreach ( $actions as $name => $class )
+    $m->methods = array();
+    foreach ( $actions as $name => $declaration )
     {
       if ( !is_string( $name ) || !self::isActionName( $name ) )
         throw new ManifestException( 'invalid action name' );
+      // "name": "Class" is a GET action; "name": {"class": "Class", "method": "POST"} declares the method.
+      $class = $declaration;
+      $method = 'GET';
+      if ( is_array( $declaration ) )
+      {
+        if ( array_diff( array_keys( $declaration ), array( 'class', 'method' ) ) )
+          throw new ManifestException( "action $name may declare only class and method" );
+        $class = $declaration['class'] ?? null;
+        $method = $declaration['method'] ?? 'GET';
+        if ( $method !== 'GET' && $method !== 'POST' )
+          throw new ManifestException( "action $name method must be GET or POST" );
+      }
       if ( !is_string( $class ) || !preg_match( '/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/D', $class ) )
         throw new ManifestException( "invalid handler class for action $name" );
       $m->actions[ $name ] = $class;
+      $m->methods[ $name ] = $method;
     }
 
     $menu = $lims['menu'] ?? null;
@@ -107,6 +123,8 @@ final class Manifest
         throw new ManifestException( 'empty menu label' );
       if ( !isset( $m->actions[ $menu['action'] ] ) )
         throw new ManifestException( "menu action {$menu['action']} is not declared" );
+      if ( $m->methods[ $menu['action'] ] !== 'GET' )
+        throw new ManifestException( "menu action {$menu['action']} must be a GET action" );
       $m->menu = array( 'section' => $menu['section'], 'label' => $menu['label'], 'action' => $menu['action'] );
       if ( $custom )
         $m->menu['sectionLabel'] = trim( $menu['sectionLabel'] );
