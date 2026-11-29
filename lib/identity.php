@@ -20,6 +20,8 @@ function lims_password_matches( array $row, $passwd, $pam, &$error = null )
 // array( 'ok' => bool, 'method' => 'password' or 'pam', 'reason' => for the server log only ).
 function lims_confirm_person( $link, $personID, $passwd, $enable_PAM )
 {
+  // Trimmed as sign-in trims it, and as profile.php stores it.
+  $passwd = is_string( $passwd ) ? trim( $passwd ) : '';
   $stmt = mysqli_prepare( $link, 'SELECT password, userNamePAM, authenticatePAM, activated, account_enabled'
                                . ' FROM people WHERE personID = ?' );
   if ( !$stmt )
