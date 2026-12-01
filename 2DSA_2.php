@@ -43,24 +43,73 @@ include_once 'config.php';
 include_once 'db.php';
 include_once 'lib/utility.php';
 include_once 'lib/payload_manager.php';
+include_once 'lib/global_fit_check.php';
 include_once 'lib/HPC_analysis.php';
 include_once 'lib/file_writer.php';
-include_once $class_dir . 'submit_local.php';
-include_once $class_dir . 'submit_gfac.php';
-include_once $class_dir . 'submit_airavata.php';
+include_once 'lib/submit_result.php';
+include_once $class_dir . 'submit_slurm.php';
 include_once $class_dir . 'progress.php';
 include_once $class_dir . 'priority.php';
+
+## submit_progress() comes from common. With an older common the include above is
+## only a warning and the call would be fatal, taking the submission with it, so
+## fall back to a minimal stand-in: a bare flush() with nothing written sends
+## Apache nothing, so a long batch would hit the proxy's idle timeout again,
+## the exact failure the old echo+flush_output() pairs here existed to avoid.
+if ( ! function_exists( 'submit_progress' ) ) {
+    function submit_progress( $msg ) {
+        if ( PHP_SAPI === 'cli' )
+            return;
+        echo "<!-- progress -->\n";
+        flush_output();
+    }
+}
+
+// A large batch takes minutes to submit; finish it even if the browser or
+// the web server gives up on this request (ultrascan-tickets#1115)
+ignore_user_abort( true );
+set_time_limit( 0 );
+
+$submit_method = '2DSA';
+include 'lib/require_cluster.php';
+if ( $submit_stopped ) {
+  if ( $is_cli ) return;
+  exit();
+}
 
 // Create the payload manager and restore the data
 $payload = new Payload_2DSA( $_SESSION );
 $payload->restore();
+$separate_datasets = $_SESSION['separate_datasets'];
+$submit_refused = global_fit_refusal( $payload->get( 'job_parameters' ), $payload->get( 'datasetCount' ), $separate_datasets );
+if ( $submit_refused !== '' )
+{
+  if ( $is_cli )
+  {
+    $cli_errors[] = $submit_refused;
+    return;
+  }
+  $_SESSION['global_fit_refusal'] = $submit_refused;
+  header( 'Location: 2DSA_1.php' );
+  exit();
+}
+
+// A pool submission is recorded for the dispatch queue in one transaction; a
+// repeated post of an already received submission shows its original receipt.
+include_once 'lib/dispatch_intake.php';
+$dispatch_prior = dispatch_intake_active() ? dispatch_intake_begin( $link, $dbname, $payload->get() ) : array();
+if ( $dispatch_prior )
+{
+  include 'lib/dispatch_receipt.php';
+  if ( $is_cli ) return;
+  exit();
+}
 elogrs( __FILE__ . " after payload_restore" );
 // Create the HPC analysis agent and file writer
 $HPC       = new HPC_2DSA();
 $file      = new File_2DSA();
 $filenames = array();
 $HPCAnalysisRequestID = 0;
-$separate_datasets = $_SESSION['separate_datasets'];
 
 $files_ok  = true;  // Let's also make sure there weren't any problems writing the files
 
@@ -84,14 +133,13 @@ if ( $separate_datasets > 0 )
   $ds_remain     = $dataset_count;  // Remaining datasets
   $index         = 0;               // Input datasets index
   $kr            = 0;               // Output request index
-$missit_msg = "<br/>ds_remain=" . $ds_remain;
+  $missit_msg = '';
 
-  echo "<script>us_submit_prog.show();</script>";
   priority( "2DSA", $dataset_count, $job_params );
 
   while ( $ds_remain > 0 )
   { // Loop to build HPC requests of composite jobs
-    echo "<script>us_submit_prog.msg.prep('$ds_remain');</script>";
+    submit_progress( "preparing datasets - $ds_remain remaining" );
 
     if ( ( $ds_remain - $reqds_count ) < $mgroup_count )
       $reqds_count   = $ds_remain;
@@ -103,9 +151,6 @@ $missit_msg = "<br/>ds_remain=" . $ds_remain;
     $filenames[ $kr ] = $file->write( $composite, $HPCAnalysisRequestID );
     if ( $filenames[ $kr ] === false )
     {
-$missit_msg .= "<br/>composite=" . $composite;
-$missit_msg .= "<br/> kr=" . $kr;
-$missit_msg .= "<br/> fnkr=" . $filenames[$kr];
       $files_ok = false;
     }
 
@@ -127,6 +172,7 @@ $missit_msg .= "<br/> fnkr=" . $filenames[$kr];
       $stmt->execute()
              or die("Query failed : $query<br />\n" . $stmt->error);
       $stmt->close();
+      dispatch_intake_note( $link, $dbname, $HPCAnalysisRequestID, $filenames[ $kr ], $files_ok, $missit_msg );
     }
 
     $index        += $reqds_count;
@@ -144,14 +190,13 @@ else
   $missit_msg = '';
   if ( $filenames[ 0 ] === false )
   {
-$missit_msg = "<br/>filenames[0]=" . $filenames[0];
     $files_ok = false;
   }
 
   else if ( $filenames[ 0 ] === '2DSA-IT-MISSING' )
   {
     $files_ok = false;
-    $missit_msg = "<br/><b>Global Fit without all needed 2DSA-IT models</b/>";
+    $missit_msg = "<br/><b>Global Fit without all needed 2DSA-IT models</b>";
   }
 
   else
@@ -171,100 +216,56 @@ $missit_msg = "<br/>filenames[0]=" . $filenames[0];
     $stmt->execute()
           or die("Query failed : $query<br />\n" . $stmt->error);
     $stmt->close();
+    dispatch_intake_note( $link, $dbname, $HPCAnalysisRequestID, $filenames[ 0 ], $files_ok, $missit_msg );
   }
 }
 
+## Set before the early exit further down, which renders $page_title too and
+## previously printed an empty heading because the assignment came after it.
+$files_ok = dispatch_intake_close( $link, $dbname, $files_ok, $missit_msg );
+$page_title = $files_ok ? '2DSA Analysis Submitted' : '2DSA Analysis Not Submitted';
+$page_title = dispatch_intake_title( $page_title );
+
 if ( $files_ok )
 {
-  $output_msg = <<<HTML
-  <script>us_submit_prog.hide()</script>
-  <pre>
-  Thank you, your job was accepted and is currently processing. An
-  email will be sent to {$_SESSION['submitter_email']} when the job is
-  completed.
-
-HTML;
+  $output_msg     = '';
+  $submit_results = array();
+  $submit_cluster = '';
 
   // EXEC COMMAND FOR TIGRE 
   if ( isset($_SESSION['cluster']) )
   {
-    $cluster     = $_SESSION['cluster']['shortname'];
+    $submit_cluster = $_SESSION['cluster']['shortname'];
+    $metaschedulerClusterExecuting = $_SESSION['cluster']['metaschedulerClusterExecuting'] ?? null;
     unset( $_SESSION['cluster'] );
-
-    if ( isset( $global_cluster_details )
-         && is_array( $global_cluster_details )
-         && array_key_exists( $cluster, $global_cluster_details ) 
-         && array_key_exists( 'airavata', $global_cluster_details[$cluster] ) ) {
-           if ( $global_cluster_details[$cluster]['airavata' ] ) {
-               $job = new submit_airavata();
-           } else {
-               $job = new submit_local();
-           }
-    } else {
-        error_log( "$cluster not properly setup\n" );
-        $msg = "<br /><span class='message'>Configuration error: Unsupported cluster $cluster</span><br />\n";
-        echo $msg;
-        exit;
-    }
-
-    $save_cwd = getcwd();         // So we can come back to the current 
-                                  // working directory later
-
-    foreach ( $filenames as $filename )
-    {
-      echo "<script>us_submit_prog.msg.submit('" . basename( $filename ) . "');</script>";
-
-      chdir( dirname( $filename ) );
-
-      $job-> clear();
-
-      $job-> parse_input( basename( $filename ) );
-      if ( ! DEBUG ) $job-> submit();
-      $retval = $job->get_messages();
-
-      if ( ! empty( $retval ) )
-      {
-        $output_msg .= "<br /><span class='message'>Message from the queue...</span><br />\n" .
-                        print_r( $retval, true ) . " <br />\n";
-      }
-else {
-$output_msg .= "<br /><span class='message'>Message from the queue...filename=$filename</span><br/>\n";
-$output_msg .= "</pre>\n";
-echo <<<HTML
-<!-- Begin page content -->
-<div id='content'>
- <h1 class="title">$page_title</h1>
- <!-- Place page content here -->
- $message
- <p>$output_msg</p>
-</div>
-HTML;
-  if ( $is_cli ) {
-    echo __FILE__ . " exiting 3\n";
+    $submit_results = submit_requests( $filenames, $metaschedulerClusterExecuting, $is_cli, $output_msg );
   }
-exit(0);
-}
-    }
 
-    $job->close_transport();   // Will be dummy for newer classes
-    chdir( $save_cwd );
+  if ( dispatch_intake_received() )
+    $output_msg .= dispatch_intake_receipt_html( $GLOBALS['dispatch_intake_rows'], $GLOBALS['dispatch_intake_pool'] );
+  else
+  {
+    $page_title  = submit_result_title( '2DSA Analysis Submitted', $submit_results );
+    $output_msg .= submit_result_html( $submit_results, $submit_cluster, $_SESSION['submitter_email'] ?? '',
+                                       array_column( $_SESSION['request'] ?? array(), 'filename' ) );
   }
-  $output_msg .= "</pre>\n";
 }
 
 else
 {
   $output_msg = <<<HTML
-  Thank you, there have been one or more problems writing the various files necessary
-  for job submission. Please contact your system administrator.
-  $missit_msg
+  <div id="submit-result" class="submit-result submit-result-bad">
+  <h2>Your analysis was not submitted.</h2>
+  <p>There have been one or more problems writing the files necessary for job submission.
+  Please contact your system administrator.$missit_msg</p>
+  </div>
 
 HTML;
 
 }
 
 // Start displaying page
-$page_title = '2DSA Analysis Submitted';
+$css = 'css/submit_result.css';
 include 'header.php';
 
 $message = ( isset( $message ) ) ? "<p class='message'>$message</p>" : "";
@@ -278,7 +279,7 @@ echo <<<HTML
   <!-- Place page content here -->
 
   $message
-  <p>$output_msg</p>
+  $output_msg
 
   <p><a href="queue_setup_1.php">Submit another request</a></p>
 
@@ -288,7 +289,7 @@ echo <<<HTML
 
 HTML;
 
-include 'footer.php';
+include $common_dir . 'footer.php';
 if ( $is_cli ) {
   return;
 }
