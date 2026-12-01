@@ -224,8 +224,8 @@ function edit_record($link)
 
   $row = mysqli_fetch_array($result);
 
-  $lname           = html_entity_decode(stripslashes($row['lname']), ENT_COMPAT | ENT_HTML401);
-  $fname           = html_entity_decode(stripslashes($row['fname']), ENT_COMPAT | ENT_HTML401);
+  $lname           = htmlspecialchars( html_entity_decode(stripslashes($row['lname']), ENT_COMPAT | ENT_HTML401), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+  $fname           = htmlspecialchars( html_entity_decode(stripslashes($row['fname']), ENT_COMPAT | ENT_HTML401), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
   $organization    = html_entity_decode(stripslashes($row['organization']), ENT_COMPAT | ENT_HTML401);
   $address         = html_entity_decode(stripslashes($row['address']), ENT_COMPAT | ENT_HTML401);
   $city            = html_entity_decode(stripslashes($row['city']), ENT_COMPAT | ENT_HTML401);
