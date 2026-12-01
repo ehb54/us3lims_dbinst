@@ -107,8 +107,8 @@ function change_person_info( $link, $personID )
   // The loginID, email and userlevel don't change, even if working
   // on behalf of another
   $_SESSION['id']           = $personID;
-  $_SESSION['firstname']    = $fname;
-  $_SESSION['lastname']     = $lname;
+  $_SESSION['firstname']    = stripslashes( (string) $fname );
+  $_SESSION['lastname']     = stripslashes( (string) $lname );
   $_SESSION['phone']        = $phone;
 
   // Set cluster authorizations
@@ -182,8 +182,8 @@ function restore_info($link)
   // The loginID, email and userlevel don't change, even if working
   // on behalf of another
   $_SESSION['id']           = $personID;
-  $_SESSION['firstname']    = $fname;
-  $_SESSION['lastname']     = $lname;
+  $_SESSION['firstname']    = stripslashes( (string) $fname );
+  $_SESSION['lastname']     = stripslashes( (string) $lname );
   $_SESSION['phone']        = $phone;
 
   // Set cluster authorizations

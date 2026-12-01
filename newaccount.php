@@ -170,7 +170,8 @@ echo<<<HTML
     $message
     <p><input type='text' name='captcha' id='captcha-answer' size='40' maxlength='10' /></p>
 
-    <p><input type='submit' name='enter_request' value='Continue' /></p>
+    <p><input type='submit' name='enter_request' value='Continue' />
+       <input type='reset' value='Reset' /></p>
 
   </form>
 

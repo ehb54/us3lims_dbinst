@@ -133,8 +133,8 @@ function do_update($link)
     $stmt->close();
 
     // Now update the session variables
-    $_SESSION['firstname']    = $fname;
-    $_SESSION['lastname']     = $lname;
+    $_SESSION['firstname']    = stripslashes( (string) $fname );
+    $_SESSION['lastname']     = stripslashes( (string) $lname );
     $_SESSION['phone']        = $phone;
     $_SESSION['email']        = $email;
 
