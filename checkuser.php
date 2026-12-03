@@ -174,6 +174,8 @@ if ( $count == 1 )
 
   $_SESSION['id']               = $personID;
   $_SESSION['loginID']          = $personID;  // This never changes, even if working on behalf of another
+  ## db.php set the writer before sign-in; from here the rows this login writes are this person's
+  attribute_page_writes( $link );
   $_SESSION['firstname']        = $fname;
   $_SESSION['lastname']         = $lname;
   $_SESSION['phone']            = $phone;
