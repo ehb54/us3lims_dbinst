@@ -258,11 +258,12 @@ Useful options:
 - `--deep` additionally opens the instance and global databases with their real
   credentials.
 - `--quiet` prints only warnings and failures.
-- `--cluster-config=PATH` points at gridctl's `cluster_config.php` when it is not
-  at `~us3/lims/bin/cluster_config.php`. The tool checks that every cluster
-  active in `global_config.php` has an active status probe there, since the two
-  files are edited separately and a cluster active in only the first is greyed
-  out by the web tier with nothing saying why.
+
+The tool also checks that every cluster active in `global_config.php` can be
+probed: an active entry needs a `queue`, and a remote entry also needs a
+`status_script` (the host's own entry, `localhost`, uses gridctl's script).
+`cluster_status.php` skips an entry missing either, and the web tier greys out a
+cluster with no status row.
 
 Run it as the `us3` account for the CLI view, and once more as the web account
 where possible: the two see different file permissions, which is the difference
