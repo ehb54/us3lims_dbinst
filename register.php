@@ -54,8 +54,9 @@ unset( $_SESSION['POST'] );
 $page_title = "New Account Registration";
 include 'header.php';
 ?>
-<div id='content'>
-
+<div id='content' class='account-page'>
+<div class='account-card'>
+  <p class='account-eyebrow'>UltraScan III &middot; LIMS</p>
   <h1 class="title">New Account Registration</h1>
 
 <?php
@@ -107,7 +108,7 @@ if ( ! $result )
          'Please contact the system administrator: '          .
          "<a href='mailto:$admin_email'>"              .
          "&lt;$admin_email&gt;</a>.</p>"               .
-         "</div></body></html>";
+         "</div></div></body></html>";
     exit();
 } 
 
@@ -120,7 +121,7 @@ You have registered your $org_name account at $org_site.
 You are two steps away from logging in and accessing the system.
 To activate your account, please click here:
 
-http://$org_site/activate.php?id=$userid&code=$db_password
+https://$org_site/activate.php?id=$userid&code=$db_password
     
 Once you activate your membership, you will be able to login with the 
 following information:
@@ -141,8 +142,10 @@ echo "<p>Your login information has been mailed to your email address.\n" .
      "   activate your new account within one week.</p>\n";
 
 ?>
+<p class="account-new"><a href="login.php">&larr; Back to sign in</a></p>
+</div>
 </div>
 
 <?php
-include 'footer.php';
+include $common_dir . 'footer.php';
 ?>

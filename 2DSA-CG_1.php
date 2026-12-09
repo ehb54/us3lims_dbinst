@@ -59,6 +59,7 @@ include_once 'db.php';
 include_once 'lib/utility.php';
 include_once 'lib/payload_manager.php';
 include_once 'lib/controls.php';
+include_once 'lib/global_fit_check.php';
 global $link;
 
 // Make sure the advancement level is set
@@ -72,6 +73,8 @@ $num_datasets = sizeof( $_SESSION['request'] );
 
 // Create the payload manager
 $payload  = new Payload_2DSA_CG( $_SESSION );
+$submit_refused = $_SESSION['global_fit_refusal'] ?? '';
+unset( $_SESSION['global_fit_refusal'] );
 
 // First, let's see if the "TIGRE" button has been pressed
 if ( isset($_POST['TIGRE']) )
@@ -86,6 +89,9 @@ if ( isset($_POST['TIGRE']) )
     if ( isset( $_SESSION[ 'gwhostid' ] ) )
       $gwhostid   = $_SESSION[ 'gwhostid' ];
     list( $cluster_name, $cluster_shortname, $queue ) = explode(":", $_POST['cluster'] );
+    // The select list is filtered for display only, so the posted name is
+    // checked here before it reaches the session or a submission.
+    require_authorized_cluster( $cluster_shortname );
     if ( preg_match( "/alamo/", $gwhostid )  &&  $cluster_shortname == 'alamo' )
     {  // alamo-to-alamo uses alamo-local as cluster
       $cluster_shortname = 'alamo-local';
@@ -117,15 +123,25 @@ if ( isset($_POST['TIGRE']) )
     ; //    check_filesize();
 
 //  $payload->show();
-  if ( $is_cli ) {
-    $_REQUEST = [];
-    $_POST    = [];
-    include "2DSA-CG_2.php";
+
+  // A refused submission shows the form again with the reason
+  $submit_refused = global_fit_refusal( $payload->get( 'job_parameters' ), $num_datasets, $separate_datasets );
+  if ( $submit_refused != ''  &&  $is_cli ) {
+    $cli_errors[] = $submit_refused;
     return;
-  } else {
-    header("Location: 2DSA-CG_2.php");
   }
-  exit();
+
+  if ( $submit_refused == '' ) {
+    if ( $is_cli ) {
+      $_REQUEST = [];
+      $_POST    = [];
+      include "2DSA-CG_2.php";
+      return;
+    } else {
+      header("Location: 2DSA-CG_2.php");
+    }
+    exit();
+  }
 }
 
 // Now let's see if the "next" button has been pressed
@@ -177,22 +193,20 @@ if ( isset($_SESSION['edit_select_type'])  &&
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='workflow-page'>
 
   <h1 class="title"><?php echo $page_title; ?></h1>
   <!-- Place page content here -->
   <?php echo $new_noise; ?>
+  <?php if ( $submit_refused !== '' && $advanced_review && $dataset_id > 0 )
+          $submit_refused .= ' Start the analysis again to change this setting on the first dataset.';
+        if ( $submit_refused !== '' ) echo "<p class='message'><b>" . htmlspecialchars( $submit_refused ) . "</b></p>\n"; ?>
 
 <div>
 <form action="<?php echo $_SERVER['PHP_SELF']; ?>" method="post"
-      onsubmit="return validate(this, 
-                <?php echo $advanceLevel; ?>, 
-                <?php echo $dataset_id; ?>,
-                <?php echo $num_datasets; ?>, 
-                <?php echo $separate_datasets; ?>,
-                <?php echo $editMeniscus; ?>,
-                <?php echo $dataLeft; ?>);" >
-
+      class='onsubmit-return-validate-this-args'
+      data-args='<?php echo htmlspecialchars( json_encode( [ (int)$advanceLevel, (int)$dataset_id, (int)$num_datasets, (int)$separate_datasets, (float)$editMeniscus, (float)$dataLeft ] ), ENT_QUOTES ); ?>'
+      >
 
 <?php
 // if ( isset($error) ) echo $error;
@@ -234,7 +248,7 @@ if ( isset($_SESSION['edit_select_type'])  &&
 </div>
 
 <?php
-include 'footer.php';
+include $common_dir . 'footer.php';
 if ( $is_cli ) {
   echo __FILE__ . " exiting 4\n";
 }
@@ -268,10 +282,10 @@ function display( $dataset_id, $num_datasets )
   }
  
   echo<<<HTML
-    <p><button onclick="return toggle('advanced');" id='show'>
+    <p><button class='onclick-return-toggle-advanced' id='show'>
       Show Advanced Options</button></p>
 
-    <div id='advanced' style='display:none;'>
+    <div id='advanced' class='d-none'>
 
 HTML;
 
@@ -292,11 +306,11 @@ HTML;
   echo<<<HTML
     </div>
 
-    <input class="submit" type="button" 
-            onclick='window.location="queue_setup_2.php"' 
+    <input class="submit onclick-window-location-arg" type="button" 
+            data-arg='queue_setup_2.php'
             value="Edit Profiles"/>
-    <input class="submit" type="button" 
-            onclick='window.location="queue_setup_1.php"' 
+    <input class="submit onclick-window-location-arg" type="button" 
+            data-arg='queue_setup_1.php'
             value="Change Experiment"/>
   </fieldset>
 HTML;
