@@ -46,7 +46,7 @@ $description = ucwords( $parts[ 1 ] . " Database" );
 
 include "config.php";
 
-if ( $_SESSION['authenticatePAM'] ) {
+if ( $_SESSION['authenticatePAM'] ?? false ) {
   $userNamePAM = $_SESSION['userNamePAM'];
   $connectionUrl = "mysql://{$userNamePAM}:@{$hostaddr}/{$dbname}|{$_SESSION['email']}";
 
