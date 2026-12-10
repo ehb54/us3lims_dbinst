@@ -292,6 +292,40 @@ try {
   error_log( "login: could not update lastLogin for personID=$personID: " . $e->getMessage() );
 }
 
+// Opens the sign-in the account procedures act on. The database checks the password hash itself, or,
+// for a PAM account the page has just authenticated, that the account is set to PAM. A failure only
+// leaves the session without a token: it can then do everything it could before except change accounts.
+unset( $_SESSION['actor_token'] );
+try {
+  $actor_token = bin2hex( random_bytes( 32 ) );
+  if ( $pamActive ) {
+    $stmt = $link->prepare( "CALL account_session_open_pam( ?, ? )" );
+    if ( $stmt ) $stmt->bind_param( 'si', $actor_token, $personID );
+  } else {
+    $stmt = $link->prepare( "CALL account_session_open( ?, ?, ? )" );
+    if ( $stmt ) $stmt->bind_param( 'sss', $actor_token, $loginname, $md5pass );
+  }
+  if ( ! $stmt ) {
+    error_log( "login: could not prepare the sign-in for personID=$personID: " . $link->error );
+  } elseif ( ! $stmt->execute() ) {
+    error_log( "login: could not open the sign-in for personID=$personID: " . $stmt->error );
+    $stmt->close();
+  } else {
+    $res    = $stmt->get_result();
+    $opened = $res ? $res->fetch_assoc() : null;
+    if ( $res ) $res->close();
+    while ( $stmt->more_results() ) { $stmt->next_result(); }
+    $stmt->close();
+    if ( $opened && intval( $opened['status'] ) === 0 ) {
+      $_SESSION['actor_token'] = $actor_token;
+    } else {
+      error_log( "login: the database refused the sign-in for personID=$personID" );
+    }
+  }
+} catch ( Throwable $e ) {
+  error_log( "login: could not open the sign-in for personID=$personID: " . $e->getMessage() );
+}
+
 // New session id for the newly-authenticated session: nothing an
 // unauthenticated request may have already seen (e.g. a session id fixed
 // before login) should carry over as a valid, logged-in session.
