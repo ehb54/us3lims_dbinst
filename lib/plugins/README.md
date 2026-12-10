@@ -80,7 +80,7 @@ allows these same-origin stylesheets; inline styles are blocked.
 
 ### Sidebar sections
 
-Declare one landing link per plugin. For an existing heading, set `menu.section` to
+Declare a landing link per plugin; `menu` may also be a list of such objects when a plugin has more than one destination, the first being its main link. For an existing heading, set `menu.section` to
 `navigation`, `project`, `analysis`, `status-monitor` or `general`. LIMS appends the
 link wherever that heading is shown for the signed-in user. Core owns its label.
 

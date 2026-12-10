@@ -23,6 +23,8 @@ final class Manifest
   public $version;
   /** @var array{section:string,sectionLabel?:string,label:string,action:string}|null */
   public $menu;
+  /** @var array[] every landing link, the first being $menu */
+  public $menus = array();
   /** @var array<string,string> action name => handler class */
   public $actions;
   /** @var array<string,string> action name => GET or POST */
@@ -107,8 +109,13 @@ final class Manifest
       $m->methods[ $name ] = $method;
     }
 
-    $menu = $lims['menu'] ?? null;
-    if ( $menu !== null )
+    // One landing link, or a list of them (the first is the plugin's main link)
+    $menus = $lims['menu'] ?? null;
+    if ( is_array( $menus ) && array_keys( $menus ) === range( 0, count( $menus ) - 1 ) && count( $menus ) > 0 )
+      $menus = array_values( $menus );
+    elseif ( $menus !== null )
+      $menus = array( $menus );
+    foreach ( $menus ?? array() as $menu )
     {
       if ( !is_array( $menu ) || !is_string( $menu['section'] ?? null )
            || !is_string( $menu['label'] ?? null ) || !is_string( $menu['action'] ?? null ) )
@@ -125,10 +132,12 @@ final class Manifest
         throw new ManifestException( "menu action {$menu['action']} is not declared" );
       if ( $m->methods[ $menu['action'] ] !== 'GET' )
         throw new ManifestException( "menu action {$menu['action']} must be a GET action" );
-      $m->menu = array( 'section' => $menu['section'], 'label' => $menu['label'], 'action' => $menu['action'] );
+      $entry = array( 'section' => $menu['section'], 'label' => $menu['label'], 'action' => $menu['action'] );
       if ( $custom )
-        $m->menu['sectionLabel'] = trim( $menu['sectionLabel'] );
+        $entry['sectionLabel'] = trim( $menu['sectionLabel'] );
+      $m->menus[] = $entry;
     }
+    $m->menu = $m->menus[0] ?? null;
 
     $stylesheets = $lims['stylesheets'] ?? array();
     if ( !is_array( $stylesheets ) )

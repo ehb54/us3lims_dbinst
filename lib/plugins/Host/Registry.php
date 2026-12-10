@@ -168,13 +168,15 @@ final class Registry
     // deployment() sorts plugin IDs. The first available contributor supplies the heading.
     foreach ( $this->plugins() as $p )
     {
-      if ( !$p->available() || $p->manifest->menu === null )
+      if ( !$p->available() )
         continue;
-      $menu = $p->manifest->menu;
-      $section = $menu['section'];
-      if ( !isset( $sections[$section] ) )
-        $sections[$section] = array( 'heading' => $menu['sectionLabel'] ?? null, 'items' => array() );
-      $sections[$section]['items'][] = array( 'id' => $p->id, 'label' => $menu['label'], 'action' => $menu['action'] );
+      foreach ( $p->manifest->menus as $menu )
+      {
+        $section = $menu['section'];
+        if ( !isset( $sections[$section] ) )
+          $sections[$section] = array( 'heading' => $menu['sectionLabel'] ?? null, 'items' => array() );
+        $sections[$section]['items'][] = array( 'id' => $p->id, 'label' => $menu['label'], 'action' => $menu['action'] );
+      }
     }
     ksort( $sections, SORT_STRING );
     return $sections;
