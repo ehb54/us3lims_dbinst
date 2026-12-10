@@ -275,6 +275,13 @@ function eu_actor_id()
   return intval( $_SESSION['loginID'] ?? ( $_SESSION['id'] ?? 0 ) );
 }
 
+// The sign-in token checkuser.php opened with the database. The account procedures act as the person
+// it belongs to; this ID is only for deciding what to show and what to ask for.
+function eu_actor_token()
+{
+  return (string) ( $_SESSION['actor_token'] ?? '' );
+}
+
 // Loads userlevel for a given personID from the database.
 // Returns the userlevel as an integer, or false if the record does not exist.
 // Fails closed: returns false on any error or missing record.
@@ -358,7 +365,9 @@ function eu_call( $link, $sql, $types, array $args )
 function eu_status_message( $status, $what )
 {
   if ( $status === EU_STATUS_NOTPERMITTED )
-    return "Not authorized to $what this account.";
+    return eu_actor_token() === ''
+         ? "Your sign-in cannot change accounts. Sign out and sign in again, then retry."
+         : "Not authorized to $what this account.";
   if ( $status === EU_STATUS_DUPLICATE )
     return "That email address is already in use by another account.";
   return "An error occurred and the account was not $what" . "d. Please try again.";
@@ -460,8 +469,8 @@ function do_delete($link)
   $userNamePAM = $before['userNamePAM'] ?? null;
 
   // The database deletes the row and writes the audit record, with the actor, in one statement
-  $row = eu_call( $link, 'CALL account_delete( ?, ?, ? )', 'iis',
-                  [ eu_actor_id(), $personID, implode( ':', $admin_list ) ] );
+  $row = eu_call( $link, 'CALL account_delete( ?, ?, ? )', 'sis',
+                  [ eu_actor_token(), $personID, implode( ':', $admin_list ) ] );
   if ( $row === null || intval( $row['status'] ) !== EU_STATUS_OK )
   {
     $_SESSION['message'] = $row === null ? 'An error occurred and the account was not deleted. Please try again.'
@@ -611,8 +620,8 @@ function do_update($link)
       // fields and permits itself. Only instrument permits are replaced; collaborator rows stay.
       $row = eu_call( $link,
         'CALL account_update( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )',
-        'ii' . 'ssssssssss' . 'iiii' . 's' . 'i' . 's' . 'i' . 'i' . 's' . 's',
-        [ $actor_id, $personID, $lname, $fname, $organization, $address, $city, $state, $zip, $country,
+        'si' . 'ssssssssss' . 'iiii' . 's' . 'i' . 's' . 'i' . 'i' . 's' . 's',
+        [ eu_actor_token(), $personID, $lname, $fname, $organization, $address, $city, $state, $zip, $country,
           $phone, $email, $activated, $account_enabled, $userlevel, $advancelevel, $clusterAuth,
           $set_gmp, $gmp_value, $set_pam, $pam_auth, $pam_name, $instruments ] );
       if ( $row === null )
@@ -717,8 +726,8 @@ function do_create($link)
     // The database creates the account as a registered user and writes the audit record with the actor
     $row = eu_call( $link,
       'CALL account_create( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )',
-      'i' . 'ssssssssss' . 's' . 'i' . 's' . 'i' . 'i',
-      [ eu_actor_id(), $lname, $fname, $organization, $address, $city, $state, $zip, $country, $phone, $email,
+      's' . 'ssssssssss' . 's' . 'i' . 's' . 'i' . 'i',
+      [ eu_actor_token(), $lname, $fname, $organization, $address, $city, $state, $zip, $country, $phone, $email,
         $userNamePAM ?? $email, $set_gmp, $gmpReviewerRole ?? 'NONE', $set_pam, intval( $authenticatePAM ?? 0 ) ] );
     $status = $row === null ? -1 : intval( $row['status'] );
     if ( $status !== EU_STATUS_OK )
