@@ -25,6 +25,7 @@ include 'config.php';
 include 'db.php';
 include 'lib/utility.php';       // Information about the clusters
 include_once $class_dir . 'cancel_result.php';   // CANCEL_* outcomes, used by do_delete()
+include_once 'lib/job_authority.php';            // who may list and cancel jobs, decided by the database
 
 if ( isset( $_POST['delete'] ) )
 {
@@ -172,6 +173,24 @@ function delete_single_job( $gfacID, $cluster, array &$failed_clusters )
   mysqli_stmt_close( $stmt );
   if ( $row = mysqli_fetch_assoc( $result ) )
   {
+  // The instance database decides, and records, who may cancel this job. Another instance's job is
+  // reached only by the host operator, through the host-wide list get_gfacIDs_authorized() built.
+  global $link, $dbname;
+  if ( $row[ 'us3_db' ] === $dbname )
+  {
+    // A job row without its request id (an older gfac table) keeps the list's scope as the only check
+    if ( $row[ 'requestID' ] !== null
+         && ! job_cancel_decision( $link, $dbname, (int) $row[ 'requestID' ], null, true )[ 'allowed' ] )
+    {
+      mysqli_close( $gLink );
+      return;
+    }
+  }
+  elseif ( job_view_scope( $link, $dbname ) !== 'host' )
+  {
+    mysqli_close( $gLink );
+    return;
+  }
 
   if ( in_array( $cluster, $failed_clusters, true ) )
   {
@@ -380,8 +399,12 @@ function get_gfacIDs_authorized()
         return array();
     }
 
-    // Apply the same tenant scope as queue_content.php.
-    $is_local_deploy = is_single_tenant_deployment();
+    // Apply the same scope as queue_content.php; delete_single_job() asks the database again per job.
+    global $link;
+    $scope = job_view_scope( $link, $dbname );
+    if ( $scope === null )
+        return array();
+    $is_local_deploy = is_single_tenant_deployment() || $scope !== 'host';
 
     $submitterGUID = preg_replace( '/^.*_/', '', $_SESSION["user_id"] );
     $query =
@@ -389,14 +412,14 @@ function get_gfacIDs_authorized()
             . " COALESCE( NULLIF( analysis.metaschedulerClusterExecuting, '' ), analysis.cluster ) AS cluster"
             . " FROM gfac.analysis";
 
-    if ( $is_local_deploy  ||  $_SESSION['userlevel'] < 4 ) {
+    if ( $is_local_deploy ) {
 
         $query .= " INNER JOIN $dbname.HPCAnalysisResult ON " . gfac_result_match( $globaldb, "$dbname.HPCAnalysisResult" )
         . " INNER JOIN $dbname.HPCAnalysisRequest ON $dbname.HPCAnalysisResult.HPCAnalysisRequestID = $dbname.HPCAnalysisRequest.HPCAnalysisRequestID"
         . " WHERE analysis.us3_db = '$dbname'";
     }
 
-    if ( $_SESSION['userlevel'] == 2 ){
+    if ( $scope === 'own' ){
         $query .= " AND ($dbname.HPCAnalysisRequest.submitterGUID = '$submitterGUID' or $dbname.HPCAnalysisRequest.investigatorGUID = '$submitterGUID')";
     }
 
