@@ -87,7 +87,11 @@ function us3_dbinst_config_overlay_optional_types()
     // These are the only v1 base values an instance may replace.
     'enable_GMP' => 'boolean',
     'enable_PAM' => 'boolean',
-    'trust_proxy_https_header' => 'boolean'
+    'trust_proxy_https_header' => 'boolean',
+    // The account the web pages connect as, when it differs from dbusername/dbpasswd. Those stay the
+    // instance owner's, which the upgrade and provisioning tools read from this file. Both or neither.
+    'web_dbusername' => 'string',
+    'web_dbpasswd'   => 'string'
   );
 }
 
@@ -332,6 +336,9 @@ function us3_dbinst_config_validate_overlay( $overlay, $instance )
   if ( $overlay[ 'values' ][ 'dbname' ] !== $instance )
     us3_dbinst_config_fail( 'overlay dbname does not match requested instance' );
 
+  if ( array_key_exists( 'web_dbusername', $overlay[ 'values' ] ) !== array_key_exists( 'web_dbpasswd', $overlay[ 'values' ] ) )
+    us3_dbinst_config_fail( 'overlay web_dbusername and web_dbpasswd go together' );
+
   return $overlay[ 'values' ];
 }
 
@@ -420,6 +427,15 @@ function us3_dbinst_config_bootstrap( $instance, $root = null )
     http_response_code( 500 );
     exit( "Configuration error; see the server log.\n" );
   }
+
+  // The pages connect as the restricted web account when the overlay names one; the owner's
+  // credentials stay in the overlay file for the tools that need them.
+  if ( isset( $values[ 'web_dbusername' ] ) )
+  {
+    $values[ 'dbusername' ] = $values[ 'web_dbusername' ];
+    $values[ 'dbpasswd' ]   = $values[ 'web_dbpasswd' ];
+  }
+  unset( $values[ 'web_dbusername' ], $values[ 'web_dbpasswd' ] );
 
   date_default_timezone_set( $values[ 'timezone' ] );
   unset( $values[ 'timezone' ] );
