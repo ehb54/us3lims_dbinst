@@ -39,13 +39,14 @@ function job_authority_token()
   return (string) ( $_SESSION['actor_token'] ?? '' );
 }
 
-// The jobs the signed-in person may list and cancel: 'own' (submitter or investigator), 'instance',
-// 'host' (this instance, and other instances where the host runs several), or null for none.
+// The jobs the signed-in person may list: 'own' (submitter or investigator), 'instance', 'host' (this
+// instance, and other instances where the host runs several), or null for none. Listing only: a job of
+// another instance is never cancelled, whatever the scope.
 function job_view_scope( $link, $dbname )
 {
   $rows = job_authority_call( $link, $dbname, 'job_view_scope', 's', array( job_authority_token() ) );
   $scope = $rows && (int) $rows[0]['status'] === 0 ? $rows[0]['scope'] : null;
-  // The host scope reaches other instances' jobs: level 5 is not enough once the host names its operators
+  // The host scope lists other instances' jobs: level 5 is not enough once the host names its operators
   if ( $scope === 'host' )
   {
     require_once __DIR__ . '/host_operator.php';

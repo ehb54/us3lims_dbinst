@@ -267,7 +267,11 @@ foreach( $display_info as $display )
 
   $db_info = ( $_SESSION['userlevel'] >= 2 ) ? "$database (ID: $HPCAnalysisRequestID)" : "";
 
-  $content .= "<tr><th><input type='checkbox' class='select_job' data-gfacid='$gfacID' data-cluster='$cancel_cluster' data-runid='$runID' data-analtype='$analType' data-status='$queueStatus' />Run ID:</th>\n" .
+  // A job of another instance can be read but not selected for cancel
+  $select = ( $database === $dbname )
+          ? "<input type='checkbox' class='select_job' data-gfacid='$gfacID' data-cluster='$cancel_cluster' data-runid='$runID' data-analtype='$analType' data-status='$queueStatus' />"
+          : "";
+  $content .= "<tr><th>{$select}Run ID:</th>\n" .
             "<td colspan='3'>$runID $triple $db_info</td>\n" .
             "<td rowspan='6'>\n" .
             display_buttons( $database, $cancel_cluster, $gfacID, $jobEmail, $analysisID, $display['HPCAnalysisRequestID'] ) .
@@ -428,11 +432,11 @@ function display_buttons( $current_db, $cluster, $gfacID, $jobEmail, $analysisID
 // Figure out if current user is authorized to delete this job (the instance database decides)
 function is_authorized( $current_db, $requestID )
 {
-  global $dbname, $link, $scope;   // The database we're logged into, and what the database lets this person list
+  global $dbname, $link;   // The database we're logged into
 
-  // Another instance's job: only the host operator, and only the listing of a multi-tenant host reaches it
+  // Another instance's job (listed for the host operator) is never cancelled from here
   if ( $current_db !== $dbname )
-    return $scope === 'host';
+    return false;
   if ( $requestID === null || $requestID === '' )
     return false;
   return job_cancel_decision( $link, $dbname, (int) $requestID, null )['allowed'];

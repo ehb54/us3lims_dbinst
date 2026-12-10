@@ -173,20 +173,16 @@ function delete_single_job( $gfacID, $cluster, array &$failed_clusters )
   mysqli_stmt_close( $stmt );
   if ( $row = mysqli_fetch_assoc( $result ) )
   {
-  // The instance database decides, and records, who may cancel this job. Another instance's job is
-  // reached only by the host operator, through the host-wide list get_gfacIDs_authorized() built.
+  // The instance database decides, and records, who may cancel this job. A job of another instance is never cancelled here.
   global $link, $dbname;
-  if ( $row[ 'us3_db' ] === $dbname )
+  if ( $row[ 'us3_db' ] !== $dbname )
   {
-    // A job row without its request id (an older gfac table) keeps the list's scope as the only check
-    if ( $row[ 'requestID' ] !== null
-         && ! job_cancel_decision( $link, $dbname, (int) $row[ 'requestID' ], null, true )[ 'allowed' ] )
-    {
-      mysqli_close( $gLink );
-      return;
-    }
+    mysqli_close( $gLink );
+    return;
   }
-  elseif ( job_view_scope( $link, $dbname ) !== 'host' )
+  // A job row without its request id (an older gfac table) keeps the list's scope as the only check
+  if ( $row[ 'requestID' ] !== null
+       && ! job_cancel_decision( $link, $dbname, (int) $row[ 'requestID' ], null, true )[ 'allowed' ] )
   {
     mysqli_close( $gLink );
     return;
@@ -287,33 +283,22 @@ function cancelLocalJob( $gfacID, $cluster )
    return $cancel;
 }
 
-// Function to update the status on an arbitrary lims database
+// Function to update the status on this instance's lims database
 // $job is the job's gfac.analysis row (us3_db, requestID).
 function updateLimsStatus( $gfacID, $job, $status, $message )
 {
-  global $configs;
-  global $dbhost, $dbname, $link;
+  global $dbhost, $dbname;
 
   $db = $job[ 'us3_db' ];
 
-  // Using credentials that will work for all databases, when the host leaves them in the web tier.
-  // Without them this instance's own database is reached through its own connection; another
-  // instance's request is left for the host's monitor, as the web tier has no credential for it.
-  if ( isset( $configs[ 'us3php' ][ 'password' ] ) )
+  // Only this instance's own database, with its own credential
+  if ( $db !== $dbname )
   {
-    $us3link = mysqli_connect( $dbhost, 'us3php', $configs[ 'us3php' ][ 'password' ], $db );
-    if ( ! $us3link ) return false;
-  }
-  elseif ( $db === $dbname && isset( $link ) )
-  {
-    $us3link = mysqli_connect( $dbhost, $GLOBALS[ 'dbusername' ], $GLOBALS[ 'dbpasswd' ], $db );
-    if ( ! $us3link ) return false;
-  }
-  else
-  {
-    error_log( "queue_viewer: no credential to update the request status in $db" );
+    error_log( "queue_viewer: refusing to update the request status in $db" );
     return false;
   }
+  $us3link = mysqli_connect( $dbhost, $GLOBALS[ 'dbusername' ], $GLOBALS[ 'dbpasswd' ], $db );
+  if ( ! $us3link ) return false;
 
   // A null status updates lastMessage while preserving queueStatus.
   if ( $status === null )
@@ -414,11 +399,11 @@ function get_gfacIDs_authorized()
     }
 
     // Apply the same scope as queue_content.php; delete_single_job() asks the database again per job.
+    // Only this instance's jobs are ever offered for cancel, whatever the scope.
     global $link;
     $scope = job_view_scope( $link, $dbname );
     if ( $scope === null )
         return array();
-    $is_local_deploy = is_single_tenant_deployment() || $scope !== 'host';
 
     $submitterGUID = preg_replace( '/^.*_/', '', $_SESSION["user_id"] );
     $query =
@@ -426,12 +411,9 @@ function get_gfacIDs_authorized()
             . " COALESCE( NULLIF( analysis.metaschedulerClusterExecuting, '' ), analysis.cluster ) AS cluster"
             . " FROM gfac.analysis";
 
-    if ( $is_local_deploy ) {
-
-        $query .= " INNER JOIN $dbname.HPCAnalysisResult ON " . gfac_result_match( $globaldb, "$dbname.HPCAnalysisResult" )
-        . " INNER JOIN $dbname.HPCAnalysisRequest ON $dbname.HPCAnalysisResult.HPCAnalysisRequestID = $dbname.HPCAnalysisRequest.HPCAnalysisRequestID"
-        . " WHERE analysis.us3_db = '$dbname'";
-    }
+    $query .= " INNER JOIN $dbname.HPCAnalysisResult ON " . gfac_result_match( $globaldb, "$dbname.HPCAnalysisResult" )
+    . " INNER JOIN $dbname.HPCAnalysisRequest ON $dbname.HPCAnalysisResult.HPCAnalysisRequestID = $dbname.HPCAnalysisRequest.HPCAnalysisRequestID"
+    . " WHERE analysis.us3_db = '$dbname'";
 
     if ( $scope === 'own' ){
         $query .= " AND ($dbname.HPCAnalysisRequest.submitterGUID = '$submitterGUID' or $dbname.HPCAnalysisRequest.investigatorGUID = '$submitterGUID')";
