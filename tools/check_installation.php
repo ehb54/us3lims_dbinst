@@ -16,8 +16,6 @@
  *   --config-root=PATH        default: the loader's compiled-in root
  *   --credentials-file=PATH   default: ~us3/lims/.us3lims.ini
  *   --global-config=PATH      deployment global_config.php to inspect
- *   --cluster-config=PATH     gridctl cluster_config.php, for the status probes
- *                             (default ~us3/lims/bin/cluster_config.php)
  *   --instance=NAME           check only this instance; repeatable
  *   --dbinst-root=PATH        where instance checkouts live, for the
  *                             unmigrated-instance scan
@@ -201,7 +199,7 @@ function check_base_placeholder_fields( array $base_values )
 /* ---------------------------------------------------------------- options */
 
 $options = getopt( '', array(
-  'cluster-config::', 'config-root::', 'credentials-file::', 'global-config::',
+  'config-root::', 'credentials-file::', 'global-config::',
   'instance::', 'dbinst-root::', 'deep', 'quiet', 'help'
 ) );
 
@@ -398,6 +396,25 @@ else
                       . posix_geteuid() : 'an unknown uid' ) );
 }
 
+/* Report filenames only, since copies may contain database credentials. */
+function check_docroot_config_copies( $dir, $instance, $config_root )
+{
+  $dir = rtrim( $dir, '/' );
+  $copies = array_values( array_filter( array_merge(
+    glob( $dir . '/' . $instance . '.config.php.legacy-*' ) ?: array(),
+    glob( $dir . '/config.php?*' ) ?: array()
+  ), function ( $path ) {
+    return !in_array( basename( $path ),
+                      array( 'config.php.template', 'config.php.base-overlay-candidate' ), true );
+  } ) );
+  $label = "$instance docroot has no config.php copies";
+  if ( $copies )
+    check_warn( $label, count( $copies ) . ' found, e.g. ' . $copies[0]
+                . ' -- move them under ' . $config_root . '/instances, outside the web root' );
+  else
+    check_pass( $label );
+}
+
 /* -------------------------------------------------------------- instances */
 
 check_section( 'Instances' );
@@ -413,6 +430,7 @@ if ( !$overlays )
   check_warn( 'migrated instances found',
               'none; every instance is still on a legacy config.php' );
 
+$copy_checked = array();
 foreach ( $overlays as $instance )
 {
   check_section( "Instance $instance" );
@@ -467,6 +485,8 @@ foreach ( $overlays as $instance )
   }
 
   /* The shim, and the marker gridctl/submitctl.php greps for. */
+  check_docroot_config_copies( $effective[ 'full_path' ], $instance, $config_root );
+  $copy_checked[ realpath( $effective[ 'full_path' ] ) ] = true;
   $config_php = rtrim( $effective[ 'full_path' ], '/' ) . '/config.php';
   if ( !is_file( $config_php ) )
   {
@@ -516,26 +536,6 @@ foreach ( $overlays as $instance )
     check_warn( 'instance is migrated',
                 'an overlay exists but config.php is still the legacy file' );
 
-  /* migrate_instance_config.php --activate backs up the legacy config.php it
-   * replaces; before 5682b3f that backup landed in the instance docroot
-   * itself, next to config.php, with the database passwords it held, named
-   * plain config.php.legacy-<timestamp> (no instance prefix). A host that
-   * ran --activate before that fix still has it sitting there under that
-   * older name -- checked for here too, since the newer, prefixed name this
-   * glob checked alone would never match it. */
-  $stale_backups = array_merge(
-      glob( rtrim( $effective[ 'full_path' ], '/' )
-          . '/' . $instance . '.config.php.legacy-*' ) ?: array(),
-      glob( rtrim( $effective[ 'full_path' ], '/' )
-          . '/config.php.legacy-*' ) ?: array()
-  );
-  if ( $stale_backups )
-    check_warn( 'no legacy config.php backup left in the docroot',
-                count( $stale_backups ) . ' found, e.g. ' . $stale_backups[ 0 ]
-                . ' -- move it under ' . $config_root . '/instances, outside'
-                . ' anything the web server serves' );
-  else
-    check_pass( 'no legacy config.php backup left in the docroot' );
 
   if ( $deep )
   {
@@ -600,16 +600,26 @@ else
   check_pass( 'dbinst root located', $dbinst_root );
   $legacy = 0;
 
-  foreach ( glob( $dbinst_root . '/uslims3_*', GLOB_ONLYDIR ) ?: array() as $dir )
+  $docroots = glob( $dbinst_root . '/uslims3_*', GLOB_ONLYDIR ) ?: array();
+  foreach ( glob( $dbinst_root . '/*/config.php' ) ?: array() as $config_php )
+    $docroots[] = dirname( $config_php );
+  if ( is_file( $dbinst_root . '/config.php' ) )
+    $docroots[] = $dbinst_root;
+
+  foreach ( array_unique( $docroots ) as $dir )
   {
-    $instance = basename( $dir );
+    $instance = $dir === $dbinst_root ? 'default' : basename( $dir );
 
     /* newlims is the metadata application and uslims3_data the shared submit area. */
-    if ( $instance === 'uslims3_newlims' || $instance === 'uslims3_data' )
-      continue;
-    if ( in_array( $instance, $overlays, true ) )
+    if ( in_array( $instance, array( 'newlims', 'uslims3_newlims', 'uslims3_data' ), true ) )
       continue;
     if ( $only && !in_array( $instance, $only, true ) )
+      continue;
+    if ( !isset( $copy_checked[ realpath( $dir ) ] ) )
+      check_docroot_config_copies( $dir, $instance, $config_root );
+    // Inspect copy names for any docroot. Execute legacy configuration only
+    // for the conventional instance checkouts covered by the existing scan.
+    if ( in_array( $instance, $overlays, true ) || strpos( $instance, 'uslims3_' ) !== 0 )
       continue;
 
     $config_php = $dir . '/config.php';
@@ -783,60 +793,39 @@ else
                       count( $clusters ) . ' clusters' );
 
       /*
-       * An active cluster needs an active status probe, or cluster_status.php
-       * writes no row for it and the web tier treats a cluster with no row as
-       * down. The two files are edited separately, so activating a cluster in
-       * global_config.php alone leaves it permanently greyed out with nothing
-       * saying why. That is the state an operator lands in after enabling a
-       * converted national HPC entry.
+       * cluster_status.php probes each active cluster from its global_config.php
+       * entry: the entry's queue, and for a remote entry its status_script (the
+       * path of gridctl's status/slurm on the cluster). An entry missing either
+       * is skipped with no row written, and the web tier treats a cluster with
+       * no row as down. The host's own entry (localhost) falls back to its own
+       * checkout's script, so it needs only a queue.
        */
-      $cluster_config = isset( $options[ 'cluster-config' ] )
-                      ? $options[ 'cluster-config' ]
-                      : rtrim( (string) @shell_exec( 'ls -d ~us3/lims/bin 2>/dev/null' ) )
-                        . '/cluster_config.php';
-      $active_names = array();
-      ## A metascheduler pool derives its status from its members; only real clusters need a probe.
-      foreach ( $clusters as $name => $details )
-        if ( is_array( $details ) && ! empty( $details[ 'active' ] )
-             && ! ( isset( $details[ 'clusters' ] ) && is_array( $details[ 'clusters' ] ) ) )
-          $active_names[] = $name;
-
-      if ( ! is_file( $cluster_config ) )
-        check_warn( 'active clusters have a status probe',
-                    "cluster_config.php not found at $cluster_config;"
-                    . ' pass --cluster-config=PATH to check it' );
-      elseif ( ! $active_names )
-        check_warn( 'active clusters have a status probe', 'no cluster is active' );
-      else {
-        $cc = check_subprocess(
-            "<?php\n"
-          . 'include ' . var_export( $cluster_config, true ) . ";\n"
-          . "echo json_encode( isset( \$cluster_configuration )\n"
-          . "                  && is_array( \$cluster_configuration )\n"
-          . "                  ? \$cluster_configuration : null );\n" );
-        $probes = is_array( $cc ) && isset( $cc[ 'data' ] ) ? $cc[ 'data' ] : null;
-        if ( ! is_array( $probes ) )
-          check_warn( 'active clusters have a status probe',
-                      "could not read \$cluster_configuration from $cluster_config" );
-        else {
-          $unprobed = array();
-          foreach ( $active_names as $name ) {
-            if ( ! is_array( isset( $probes[ $name ] ) ? $probes[ $name ] : null ) )
-              $unprobed[] = "$name has no cluster_config.php entry";
-            elseif ( empty( $probes[ $name ][ 'active' ] ) )
-              $unprobed[] = "$name has an inactive status probe";
-            elseif ( trim( (string) ( isset( $probes[ $name ][ 'status' ] )
-                                      ? $probes[ $name ][ 'status' ] : '' ) ) === '' )
-              $unprobed[] = "$name has an active probe with no status command";
-          }
-          $unprobed
-            ? check_fail( 'active clusters have a status probe',
-                          implode( '; ', $unprobed )
-                          . '; the web tier greys out a cluster with no cluster_status row' )
-            : check_pass( 'active clusters have a status probe',
-                          count( $active_names ) . ' active' );
-        }
+      $unprobed = array();
+      foreach ( $clusters as $name => $details ) {
+        ## A metascheduler pool derives its status from its members; only real clusters need a probe.
+        if ( ! is_array( $details ) || empty( $details[ 'active' ] )
+             || ( isset( $details[ 'clusters' ] ) && is_array( $details[ 'clusters' ] ) ) )
+          continue;
+        $active_count = isset( $active_count ) ? $active_count + 1 : 1;
+        $local = isset( $details[ 'localhost' ] )
+               && ( is_string( $details[ 'localhost' ] )
+                    ? filter_var( $details[ 'localhost' ], FILTER_VALIDATE_BOOLEAN )
+                    : (bool) $details[ 'localhost' ] );
+        if ( trim( (string) ( isset( $details[ 'queue' ] ) ? $details[ 'queue' ] : '' ) ) === '' )
+          $unprobed[] = "$name has no queue";
+        elseif ( ! $local
+                 && trim( (string) ( isset( $details[ 'status_script' ] ) ? $details[ 'status_script' ] : '' ) ) === '' )
+          $unprobed[] = "$name has no status_script";
       }
+
+      if ( empty( $active_count ) )
+        check_warn( 'active clusters have a status probe', 'no cluster is active' );
+      elseif ( $unprobed )
+        check_fail( 'active clusters have a status probe',
+                    implode( '; ', $unprobed )
+                    . '; cluster_status.php skips it and the web tier greys out a cluster with no cluster_status row' );
+      else
+        check_pass( 'active clusters have a status probe', $active_count . ' active' );
     }
 
     /*
