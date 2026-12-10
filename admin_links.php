@@ -18,17 +18,25 @@ if ( !isset( $_SESSION['userlevel'] ) ||
 } 
 
 include 'config.php';
+include_once 'lib/utility.php';
+include_once 'lib/host_operator.php';
 
 $userlevel = $_SESSION['userlevel'] ?? -1;
 
+// The support SQL and global statistics pages are for host operators only
+$host_links = is_host_operator( $_SESSION )
+  ? "    <li><a href='https://$org_site/mysql_admin.php'>MySQL</a></li>\n"
+  : '';
+$host_stats_link = is_host_operator( $_SESSION )
+  ? "    <li><a href='https://$org_site/globaldb_stats.php'>Global DB Stats</a></li>\n"
+  : '';
+
 $admin5_menu = <<<HTML
-    <li><a href='https://$org_site/mysql_admin.php'>MySQL</a></li>
-    <li><a href='https://$org_site/runID_info.php'>Info by Run ID</a></li>
+$host_links    <li><a href='https://$org_site/runID_info.php'>Info by Run ID</a></li>
     <li><a href='https://$org_site/orphans.php'>Orphan Report</a></li>
     <li><a href='https://$org_site/HPC_requests.php'>HPC Report</a></li>
     <li><a href='https://$org_site/check_db.php'>Check DB Linkage</a></li>
-    <li><a href='https://$org_site/globaldb_stats.php'>Global DB Stats</a></li>
-
+$host_stats_link
 HTML;
 
 $admin4_menu = <<<HTML
@@ -36,7 +44,6 @@ $admin4_menu = <<<HTML
     <li><a href='https://$org_site/orphans.php'>Orphan Report</a></li>
     <li><a href='https://$org_site/HPC_requests.php'>HPC Report</a></li>
     <li><a href='https://$org_site/check_db.php'>Check DB Linkage</a></li>
-    <li><a href='https://$org_site/globaldb_stats.php'>Global DB Stats</a></li>
 
 HTML;
 

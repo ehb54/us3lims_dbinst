@@ -292,14 +292,28 @@ function cancelLocalJob( $gfacID, $cluster )
 function updateLimsStatus( $gfacID, $job, $status, $message )
 {
   global $configs;
-  global $dbhost;
+  global $dbhost, $dbname, $link;
 
   $db = $job[ 'us3_db' ];
 
-  // Using credentials that will work for all databases
-  $upasswd = $configs[ 'us3php' ][ 'password' ];
-  $us3link = mysqli_connect( $dbhost, 'us3php', $upasswd, $db );
-  if ( ! $us3link ) return false;
+  // Using credentials that will work for all databases, when the host leaves them in the web tier.
+  // Without them this instance's own database is reached through its own connection; another
+  // instance's request is left for the host's monitor, as the web tier has no credential for it.
+  if ( isset( $configs[ 'us3php' ][ 'password' ] ) )
+  {
+    $us3link = mysqli_connect( $dbhost, 'us3php', $configs[ 'us3php' ][ 'password' ], $db );
+    if ( ! $us3link ) return false;
+  }
+  elseif ( $db === $dbname && isset( $link ) )
+  {
+    $us3link = mysqli_connect( $dbhost, $GLOBALS[ 'dbusername' ], $GLOBALS[ 'dbpasswd' ], $db );
+    if ( ! $us3link ) return false;
+  }
+  else
+  {
+    error_log( "queue_viewer: no credential to update the request status in $db" );
+    return false;
+  }
 
   // A null status updates lastMessage while preserving queueStatus.
   if ( $status === null )

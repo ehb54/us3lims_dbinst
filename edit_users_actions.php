@@ -310,6 +310,7 @@ function get_target_userlevel( $link, $personID )
 define( 'EU_STATUS_OK',          0 );
 define( 'EU_STATUS_NOTPERMITTED', 201 );
 define( 'EU_STATUS_DUPLICATE',   402 );
+define( 'EU_STATUS_CONSTRAINT',  404 );
 
 // The authority fields and instrument permits the database audits itself, for every writer; the page
 // writes its own audit row only for the fields outside this list.
@@ -370,6 +371,8 @@ function eu_status_message( $status, $what )
          : "Not authorized to $what this account.";
   if ( $status === EU_STATUS_DUPLICATE )
     return "That email address is already in use by another account.";
+  if ( $status === EU_STATUS_CONSTRAINT )
+    return "The PAM user name cannot be used: use the person's login (letters, digits and . _ @ + - only), not a service account name.";
   return "An error occurred and the account was not $what" . "d. Please try again.";
 }
 

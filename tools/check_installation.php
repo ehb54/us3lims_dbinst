@@ -15,6 +15,7 @@
  *
  *   --config-root=PATH        default: the loader's compiled-in root
  *   --credentials-file=PATH   default: ~us3/lims/.us3lims.ini
+ *   --web-credentials-file=PATH   default: ~us3/lims/.us3lims-web.ini
  *   --global-config=PATH      deployment global_config.php to inspect
  *   --cluster-config=PATH     gridctl cluster_config.php, for the status probes
  *                             (default ~us3/lims/bin/cluster_config.php)
@@ -201,7 +202,7 @@ function check_base_placeholder_fields( array $base_values )
 /* ---------------------------------------------------------------- options */
 
 $options = getopt( '', array(
-  'cluster-config::', 'config-root::', 'credentials-file::', 'global-config::',
+  'cluster-config::', 'config-root::', 'credentials-file::', 'web-credentials-file::', 'global-config::',
   'instance::', 'dbinst-root::', 'deep', 'quiet', 'help'
 ) );
 
@@ -361,6 +362,9 @@ if ( $credentials === '' )
               'no us3 account found and no --credentials-file given' );
 elseif ( !is_file( $credentials ) )
   check_fail( 'credential file exists', $credentials );
+elseif ( !is_readable( $credentials ) && is_readable( isset( $options[ 'web-credentials-file' ] ) ? $options[ 'web-credentials-file' ] : us3_dbinst_config_web_credentials_file() ) )
+  check_pass( 'host credential file hidden from this account',
+              'not readable here; requests read the web credential file' );
 elseif ( !is_readable( $credentials ) )
   check_fail( 'credential file readable by this account', $credentials );
 else
@@ -396,6 +400,49 @@ else
                 . ( function_exists( 'posix_geteuid' )
                     ? check_owner( $credentials ) . '-readable, uid '
                       . posix_geteuid() : 'an unknown uid' ) );
+}
+
+/* The web credential file keeps the host's database credentials out of the web tier. */
+$web_credentials = isset( $options[ 'web-credentials-file' ] )
+                ? $options[ 'web-credentials-file' ]
+                : us3_dbinst_config_web_credentials_file();
+if ( $web_credentials === '' || !is_file( $web_credentials ) )
+  check_warn( 'web credential file',
+              'absent: the web tier reads the host credential file, which holds every instance\'s service accounts; '
+              . 'run uslims_upgrade.php to create ' . ( $web_credentials === '' ? 'it' : $web_credentials ) );
+else
+{
+  check_secret_mode( $web_credentials, 'web credential file' );
+  $web_parsed = @parse_ini_file( $web_credentials, true );
+  if ( !is_array( $web_parsed ) || !isset( $web_parsed[ 'gfac' ][ 'password' ] ) || !is_string( $web_parsed[ 'gfac' ][ 'password' ] ) )
+    check_fail( 'web credential file has a gfac password', $web_credentials );
+  else
+    check_pass( 'web credential file has a gfac password' );
+
+  $host_sections = array_values( array_intersect( array_keys( is_array( $web_parsed ) ? $web_parsed : array() ),
+                                                  array( 'us3php', 'limsadmin', 'grants', 'root', 'superuser' ) ) );
+  if ( $host_sections )
+    check_fail( 'web credential file holds only web sections', 'host sections present: ' . implode( ', ', $host_sections ) );
+  else
+    check_pass( 'web credential file holds only web sections' );
+
+  // The host file is what the web account must not read. Run this check as the web account to see it.
+  $host_mode = is_file( $credentials ) ? check_mode( $credentials ) : null;
+  if ( $host_mode !== null )
+  {
+    $euid  = function_exists( 'posix_geteuid' ) ? posix_geteuid() : null;
+    $owner = @fileowner( $credentials );
+    if ( $euid !== null && $owner !== false && $euid !== $owner && is_readable( $credentials ) )
+      check_fail( 'host credential file hidden from this account',
+                  sprintf( 'readable by uid %d, which is not its owner (mode %04o): %s', $euid, $host_mode, $credentials ) );
+    elseif ( $host_mode & 0007 )
+      check_fail( 'host credential file hidden from other accounts', sprintf( 'mode %04o: %s', $host_mode, $credentials ) );
+    elseif ( $host_mode & 0040 )
+      check_warn( 'host credential file hidden from the web group',
+                  sprintf( 'group readable (mode %04o): %s; make it owner-only once every host tool runs as its owner', $host_mode, $credentials ) );
+    else
+      check_pass( 'host credential file hidden from the web group', sprintf( 'mode %04o', $host_mode ) );
+  }
 }
 
 /* -------------------------------------------------------------- instances */

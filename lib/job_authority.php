@@ -44,7 +44,15 @@ function job_authority_token()
 function job_view_scope( $link, $dbname )
 {
   $rows = job_authority_call( $link, $dbname, 'job_view_scope', 's', array( job_authority_token() ) );
-  return $rows && (int) $rows[0]['status'] === 0 ? $rows[0]['scope'] : null;
+  $scope = $rows && (int) $rows[0]['status'] === 0 ? $rows[0]['scope'] : null;
+  // The host scope reaches other instances' jobs: level 5 is not enough once the host names its operators
+  if ( $scope === 'host' )
+  {
+    require_once __DIR__ . '/host_operator.php';
+    if ( !is_host_operator( (array) ( $_SESSION ?? array() ) ) )
+      $scope = 'instance';
+  }
+  return $scope;
 }
 
 // Whether the signed-in person may cancel a job of this instance. Name the HPC request, the dispatch
