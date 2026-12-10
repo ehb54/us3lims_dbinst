@@ -14,7 +14,7 @@ if ( !isset( $enable_PAM ) ) {
 $userlevel = $_SESSION['userlevel'] ?? -1;
 
 $change_my_info_if_not_PAM =
-  $enable_PAM && $_SESSION['authenticatePAM'] == true
+  $enable_PAM && ( $_SESSION['authenticatePAM'] ?? false ) == true
   ? ""
   : "<a href='https://$org_site/profile.php?edit=12'>Change My Info</a>"
   ;

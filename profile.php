@@ -15,7 +15,7 @@ if ( !isset( $enable_PAM ) ) {
 }
 
 if ( $enable_PAM
-     && $_SESSION['authenticatePAM'] == true ) {
+     && ( $_SESSION['authenticatePAM'] ?? false ) == true ) {
   include 'header.php';
   include $common_dir . 'footer.php';
   exit();

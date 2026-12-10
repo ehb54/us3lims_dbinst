@@ -156,7 +156,7 @@ if ( !$pamActive ) {
 // account (as opposed to a wrong password or an account that doesn't
 // exist) lets them enumerate PAM accounts by the response alone, so this
 // uses the same generic message as the checks below rather than its own.
-if ( $enable_PAM && !$pamActive && $row['authenticatePAM'] == 1 ) {
+if ( $enable_PAM && !$pamActive && ( $row['authenticatePAM'] ?? 0 ) == 1 ) {
   remove_session();
   $message = "Error: Invalid email address or password.";
   include 'login.php';
