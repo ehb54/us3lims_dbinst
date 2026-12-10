@@ -116,15 +116,3 @@ function account_role_select( $current, $actor_level, $actor_id, $target_id )
   $text .= "</select>\n";
   return $text;
 }
-
-// Tells the database who is acting, so its account rules apply to the statements that follow on this
-// connection, and that this request writes its own audit row. Call release_actor() after.
-function account_declare_actor( $link, $actor_id )
-{
-  return (bool) mysqli_query( $link, "SET @US3_ACTOR_ID = " . intval( $actor_id ) . ", @US3_AUDIT_BY_APP = 1" );
-}
-
-function account_release_actor( $link )
-{
-  return (bool) mysqli_query( $link, "SET @US3_ACTOR_ID = NULL, @US3_AUDIT_BY_APP = 0" );
-}

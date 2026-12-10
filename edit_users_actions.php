@@ -240,7 +240,7 @@ function write_audit_row( $link, $personID, $user_email, $user_name, $action, $o
 // Must be called inside an open transaction when used for audit snapshots.
 function audit_load_instrument_permissions( $link, $personID )
 {
-  $stmt = $link->prepare( "SELECT DISTINCT instrumentID FROM permits WHERE personID = ? ORDER BY instrumentID ASC" );
+  $stmt = $link->prepare( "SELECT DISTINCT instrumentID FROM permits WHERE personID = ? AND instrumentID IS NOT NULL AND collaboratorID IS NULL ORDER BY instrumentID ASC" );
   if ( !$stmt )
   {
     error_log( 'audit_load_instrument_permissions prepare failed: ' . $link->error );
@@ -294,6 +294,74 @@ function get_target_userlevel( $link, $personID )
   $row = $result->fetch_assoc();
   $stmt->close();
   return intval( $row['userlevel'] );
+}
+
+// ---------------------------------------------------------------------------
+// The database write path
+// ---------------------------------------------------------------------------
+
+define( 'EU_STATUS_OK',          0 );
+define( 'EU_STATUS_NOTPERMITTED', 201 );
+define( 'EU_STATUS_DUPLICATE',   402 );
+
+// The authority fields and instrument permits the database audits itself, for every writer; the page
+// writes its own audit row only for the fields outside this list.
+define( 'EU_DB_AUDITED_FIELDS', [ 'userlevel', 'activated', 'account_enabled', 'advancelevel', 'clusterAuthorizations',
+                                  'gmpReviewerRole', 'authenticatePAM', 'userNamePAM', 'instrumentPermissions' ] );
+
+// Reads the columns the editor audits for one account, or null when there is no such account.
+function eu_snapshot( $link, $personID )
+{
+  $stmt = $link->prepare(
+    "SELECT lname, fname, organization, address, city, state, zip, country,
+            phone, email, activated, account_enabled, userlevel, advancelevel,
+            clusterAuthorizations, gmpReviewerRole, authenticatePAM, userNamePAM
+     FROM people WHERE personID = ?" );
+  if ( !$stmt ) return null;
+  $stmt->bind_param( 'i', $personID );
+  if ( !$stmt->execute() ) { $stmt->close(); return null; }
+  $res = $stmt->get_result();
+  $row = $res ? $res->fetch_assoc() : null;
+  if ( $res ) $res->close();
+  $stmt->close();
+  return $row ?: null;
+}
+
+// Calls an account_* procedure and returns its first result row, or null when the call failed.
+// The signed-in person's ID is the first argument; it comes from the verified session, never the request.
+function eu_call( $link, $sql, $types, array $args )
+{
+  $stmt = $link->prepare( $sql );
+  if ( !$stmt ) {
+    error_log( 'account procedure prepare failed: ' . $link->error );
+    return null;
+  }
+  $stmt->bind_param( $types, ...$args );
+  if ( !$stmt->execute() ) {
+    error_log( 'account procedure failed: ' . $stmt->error );
+    $stmt->close();
+    return null;
+  }
+  $row = null;
+  $res = $stmt->get_result();
+  if ( $res ) {
+    $row = $res->fetch_assoc();
+    $res->close();
+  }
+  while ( $stmt->more_results() ) {
+    $stmt->next_result();
+  }
+  $stmt->close();
+  return $row;
+}
+
+function eu_status_message( $status, $what )
+{
+  if ( $status === EU_STATUS_NOTPERMITTED )
+    return "Not authorized to $what this account.";
+  if ( $status === EU_STATUS_DUPLICATE )
+    return "That email address is already in use by another account.";
+  return "An error occurred and the account was not $what" . "d. Please try again.";
 }
 
 // ---------------------------------------------------------------------------
@@ -388,70 +456,16 @@ function do_delete($link)
     return;
   }
 
-  $admins = implode( "','", $admin_list );
+  $before      = eu_snapshot( $link, $personID );
+  $userNamePAM = $before['userNamePAM'] ?? null;
 
-  if ( !ensure_audit_flag_column( $link ) )
+  // The database deletes the row and writes the audit record, with the actor, in one statement
+  $row = eu_call( $link, 'CALL account_delete( ?, ?, ? )', 'iis',
+                  [ eu_actor_id(), $personID, implode( ':', $admin_list ) ] );
+  if ( $row === null || intval( $row['status'] ) !== EU_STATUS_OK )
   {
-    _eu_refuse_without_audit_column();
-    return;
-  }
-
-  $link->begin_transaction();
-  account_declare_actor( $link, eu_actor_id() );
-  try
-  {
-    // Fetch full row snapshot for audit inside the transaction so the
-    // read and the delete are atomic — no window for another process to
-    // change the row between the snapshot and the delete.
-    $snap_query = "SELECT lname, fname, organization, address, city, state, zip, country,
-                          phone, email, activated, account_enabled, userlevel, advancelevel,
-                          clusterAuthorizations, gmpReviewerRole, authenticatePAM, userNamePAM
-                   FROM people
-                   WHERE personID = ?
-                     AND email NOT IN ( '$admins' )";
-    $snap_stmt  = $link->prepare( $snap_query );
-    $snap_stmt->bind_param( 'i', $personID );
-    if ( !$snap_stmt->execute() )
-      throw new RuntimeException( 'Pre-delete snapshot query failed: ' . $snap_stmt->error );
-    $snap_result     = $snap_stmt->get_result();
-    $delete_snapshot = $snap_result->fetch_assoc();   // null if admin-protected
-    $snap_result->close();
-    $snap_stmt->close();
-
-    $userNamePAM = $delete_snapshot['userNamePAM'] ?? null;
-
-    $query = "DELETE FROM people " .
-             "WHERE personID = ? " .
-             "AND email NOT IN ( '$admins' ) ";
-    $stmt = $link->prepare( $query );
-    $stmt->bind_param( 'i', $personID );
-    if ( !$stmt->execute() )
-      throw new RuntimeException( 'Delete failed: ' . $stmt->error );
-    $affected = $stmt->affected_rows;
-    $stmt->close();
-
-    // Only write audit row if the DELETE actually removed a row.
-    // affected_rows == 0 means the admin-guard IN clause blocked it.
-    if ( $affected > 0 && $delete_snapshot !== null )
-    {
-      $ok = write_audit_row( $link, $personID,
-                              $delete_snapshot['email'] ?? null,
-                              trim( ( $delete_snapshot['fname'] ?? '' ) . ' ' . ( $delete_snapshot['lname'] ?? '' ) ) ?: null,
-                              'DELETE',
-                              $delete_snapshot, null );
-      if ( !$ok )
-        throw new RuntimeException( 'Audit insert failed for DELETE of personID ' . $personID );
-    }
-
-    $link->commit();
-    account_release_actor( $link );
-  }
-  catch ( RuntimeException $e )
-  {
-    $link->rollback();
-    account_release_actor( $link );
-    error_log( $e->getMessage() );
-    $_SESSION['message'] = 'An error occurred and the account was not deleted. Please try again.';
+    $_SESSION['message'] = $row === null ? 'An error occurred and the account was not deleted. Please try again.'
+                                         : 'Not authorized to delete this account.';
     _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
     return;
   }
@@ -538,7 +552,7 @@ function do_update($link)
       $prefix       = $exploded[ 0 ];
       $instrumentID = $exploded[ 1 ];
       if ( $prefix == 'inst' && $value == 'on' ) {
-        $instrumentIDs[] = $instrumentID;
+        $instrumentIDs[] = intval( $instrumentID );
       }
     }
   }
@@ -551,130 +565,75 @@ function do_update($link)
 
   if ( empty($message) )
   {
+    $actor_id = eu_actor_id();
+    $self     = ( $actor_id === $personID );
+    $pre_snapshot = eu_snapshot( $link, $personID );
+    if ( $pre_snapshot === null )
+    {
+      $_SESSION['message'] = "Not authorized to update this account.";
+      _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
+      return;
+    }
+    $pre_snapshot['instrumentPermissions'] = audit_load_instrument_permissions( $link, $personID );
+
+    // Account status follows the same rule as the role: an edit that is not the actor's to make
+    // leaves the stored status in place, so an unrelated profile edit never activates, deactivates,
+    // enables or disables anyone.
+    if ( !account_may_change_authority( $actor_level, $actor_id, $personID, $target_level ) ) {
+      if ( $activated != intval( $pre_snapshot['activated'] ) || $account_enabled != intval( $pre_snapshot['account_enabled'] ) )
+        $escalation_notes = trim( ( $escalation_notes ?? '' ) . ' Submitted account status rejected for actor level '
+                                  . $actor_level . '; kept.' );
+      $activated       = intval( $pre_snapshot['activated'] );
+      $account_enabled = intval( $pre_snapshot['account_enabled'] );
+    }
+
+    // A person never changes their own authority fields: advance level, clusters, reviewer role,
+    // PAM identity and instrument permits stay as stored. Everyone else's they change by the rules.
+    $set_gmp = ( isset( $enable_GMP ) && $enable_GMP && !$self ) ? 1 : 0;
+    $set_pam = ( isset( $enable_PAM ) && $enable_PAM && !$self ) ? 1 : 0;
+    if ( $self ) {
+      $advancelevel = intval( $pre_snapshot['advancelevel'] );
+      $clusterAuth  = $pre_snapshot['clusterAuthorizations'];
+      $instruments  = null;
+    } else {
+      $advancelevel = intval( $advancelevel );
+      $instruments  = implode( ':', array_unique( $instrumentIDs ) );
+    }
+    $gmp_value     = $gmpReviewerRole;
+    $pam_auth      = ( isset( $authenticatePAM ) ? intval( $authenticatePAM ) : 0 );
+    $pam_name      = ( isset( $userNamePAM ) ? $userNamePAM : null );
+    $last_userNamePAM = $pre_snapshot['userNamePAM'] ?? null;
+
     $link->begin_transaction();
-    account_declare_actor( $link, eu_actor_id() );
     try
     {
-      // Fetch pre-update snapshot for audit diff inside the transaction so the
-      // read and the update are atomic — no window for another process to
-      // change the row between the snapshot and the update.
-      $pre_stmt = $link->prepare(
-        "SELECT lname, fname, organization, address, city, state, zip, country,
-                phone, email, activated, account_enabled, userlevel, advancelevel,
-                clusterAuthorizations, gmpReviewerRole, authenticatePAM, userNamePAM
-         FROM people WHERE personID = ?"
-      );
-      $pre_stmt->bind_param( 'i', $personID );
-      if ( !$pre_stmt->execute() )
-        throw new RuntimeException( 'Pre-update snapshot query failed: ' . $pre_stmt->error );
-      $pre_result   = $pre_stmt->get_result();
-      $pre_snapshot = $pre_result->fetch_assoc();
-      $pre_result->close();
-      $pre_stmt->close();
-
-      // Account status follows the same rule as the role: an edit that is not the actor's to make
-      // leaves the stored status in place, so an unrelated profile edit never activates, deactivates,
-      // enables or disables anyone.
-      if ( !account_may_change_authority( $actor_level, eu_actor_id(), $personID, $target_level ) ) {
-        if ( $activated != intval( $pre_snapshot['activated'] ) || $account_enabled != intval( $pre_snapshot['account_enabled'] ) )
-          $escalation_notes = trim( ( $escalation_notes ?? '' ) . ' Submitted account status rejected for actor level '
-                                    . $actor_level . '; kept.' );
-        $activated       = intval( $pre_snapshot['activated'] );
-        $account_enabled = intval( $pre_snapshot['account_enabled'] );
-      }
-
-      // Augment people snapshot with instrument permissions so permit changes
-      // are included in the audit diff alongside people field changes.
-      $pre_snapshot['instrumentPermissions'] = audit_load_instrument_permissions( $link, $personID );
-
-      // Also capture last_userNamePAM from the snapshot for the PAM grant_integrity call.
-      $last_userNamePAM = $pre_snapshot['userNamePAM'] ?? null;
-      // language=MariaDB
-      $query = "UPDATE people " .
-               "SET lname             = ?,   " .
-               "fname                 = ?,   " .
-               "organization          = ?,   " .
-               "address               = ?,   " .
-               "city                  = ?,   " .
-               "state                 = ?,   " .
-               "zip                   = ?,   " .
-               "country               = ?,   " .
-               "phone                 = ?,   " .
-               "email                 = ?,   " .
-               "activated             = ?,   " .
-               "account_enabled       = ?,   " .
-               "userlevel             = ?,   " .
-               "advancelevel          = ?,   " .
-               "clusterAuthorizations = ?    ";
-      $args = [ $lname, $fname, $organization, $address, $city, $state, $zip, $country, $phone, $email,
-                $activated, $account_enabled, $userlevel, $advancelevel, $clusterAuth ];
-      $arg_types = 'ssssssssssiiiis';
-      if ( isset( $enable_GMP ) && $enable_GMP ) {
-        $query .= ", gmpReviewerRole = ? ";
-        $args[] = $gmpReviewerRole;
-        $arg_types .= 's';
-      }
-      if ( isset( $enable_PAM ) && $enable_PAM ) {
-          $query .= ", authenticatePAM = ?, userNamePAM = ? ";
-          $args[] = $authenticatePAM;
-          $args[] = $userNamePAM;
-          $arg_types .= 'is';
-      }
-      $query .= "WHERE personID = ? ";
-      $arg_types .= 'i';
-      $args[] = $personID;
-      $stmt = $link->prepare( $query );
-      $stmt->bind_param( $arg_types, ...$args );
-      if ( !$stmt->execute() )
-        throw new RuntimeException( 'Update failed: ' . $stmt->error );
-      $stmt->close();
-
-      // Now delete operator permissions, because we're going to redo it
-      $query  = "DELETE FROM permits " .
-                "WHERE personID = ? ";
-      $stmt = $link->prepare( $query );
-      $stmt->bind_param( 'i', $personID );
-      if ( !$stmt->execute() )
-        throw new RuntimeException( 'Permits delete failed: ' . $stmt->error );
-      $stmt->close();
-
-      $query  = "INSERT INTO permits " .
-          "SET instrumentID = ?, " .
-          "personID         = ? ";
-      $stmt = $link->prepare( $query );
-
-      // Now add the new ones
-      foreach ( $instrumentIDs as $instrumentID )
+      // The database checks the actor's authority again, applies the change and audits the authority
+      // fields and permits itself. Only instrument permits are replaced; collaborator rows stay.
+      $row = eu_call( $link,
+        'CALL account_update( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )',
+        'ii' . 'ssssssssss' . 'iiii' . 's' . 'i' . 's' . 'i' . 'i' . 's' . 's',
+        [ $actor_id, $personID, $lname, $fname, $organization, $address, $city, $state, $zip, $country,
+          $phone, $email, $activated, $account_enabled, $userlevel, $advancelevel, $clusterAuth,
+          $set_gmp, $gmp_value, $set_pam, $pam_auth, $pam_name, $instruments ] );
+      if ( $row === null )
+        throw new RuntimeException( 'account_update failed for personID ' . $personID );
+      $status = intval( $row['status'] );
+      if ( $status !== EU_STATUS_OK )
       {
-        $stmt->bind_param( 'ii', $instrumentID, $personID );
-        if ( !$stmt->execute() )
-          throw new RuntimeException( 'Permits insert failed: ' . $stmt->error );
+        $link->rollback();
+        $_SESSION['message'] = eu_status_message( $status, 'update' );
+        _eu_stash_repost( 'update', $_POST );
+        _eu_redirect_and_exit( $_SERVER['PHP_SELF'] . "?personID=$personID" );
+        return;
       }
-      $stmt->close();
 
-      // Fetch post-update snapshot and compute diff for audit.
-      $post_stmt = $link->prepare(
-        "SELECT lname, fname, organization, address, city, state, zip, country,
-                phone, email, activated, account_enabled, userlevel, advancelevel,
-                clusterAuthorizations, gmpReviewerRole, authenticatePAM, userNamePAM
-         FROM people WHERE personID = ?"
-      );
-      $post_stmt->bind_param( 'i', $personID );
-      if ( !$post_stmt->execute() )
-        throw new RuntimeException( 'Post-update snapshot query failed: ' . $post_stmt->error );
-      $post_result   = $post_stmt->get_result();
-      $post_snapshot = $post_result->fetch_assoc();
-      $post_result->close();
-      $post_stmt->close();
-
-      // Augment post-update snapshot with the now-committed permit state.
+      $post_snapshot = eu_snapshot( $link, $personID );
       $post_snapshot['instrumentPermissions'] = audit_load_instrument_permissions( $link, $personID );
 
-      // User identity sourced from pre-update snapshot for both audit rows.
+      // User identity sourced from pre-update snapshot for the audit rows.
       $user_email = $pre_snapshot['email'] ?? null;
       $user_name  = trim( ( $pre_snapshot['fname'] ?? '' ) . ' ' . ( $pre_snapshot['lname'] ?? '' ) ) ?: null;
 
-      // Write escalation audit row first if a clamp occurred.
       if ( $escalation_notes !== null )
       {
         $ok = write_audit_row( $link, $personID, $user_email, $user_name, 'ESCALATION_REJECTED', null, null, $escalation_notes );
@@ -682,30 +641,21 @@ function do_update($link)
           throw new RuntimeException( 'Audit insert failed for ESCALATION_REJECTED, personID ' . $personID );
       }
 
-      // Write the field-change audit row if anything auditable changed.
-      $diff = audit_diff( $pre_snapshot, $post_snapshot );
+      // The database has audited the authority fields; this row covers the profile fields.
+      $diff = audit_diff( array_diff_key( $pre_snapshot, array_flip( EU_DB_AUDITED_FIELDS ) ),
+                          array_diff_key( $post_snapshot, array_flip( EU_DB_AUDITED_FIELDS ) ) );
       if ( $diff !== null )
       {
-        // Select action label by priority: account gate > userlevel > generic update.
-        if ( array_key_exists( 'account_enabled', $diff['new'] ) )
-          $audit_action = $diff['new']['account_enabled'] ? 'ACCOUNT_ENABLE' : 'ACCOUNT_DISABLE';
-        elseif ( array_key_exists( 'userlevel', $diff['new'] ) )
-          $audit_action = 'USERLEVEL_CHANGE';
-        else
-          $audit_action = 'UPDATE';
-
-        $ok = write_audit_row( $link, $personID, $user_email, $user_name, $audit_action, $diff['old'], $diff['new'] );
+        $ok = write_audit_row( $link, $personID, $user_email, $user_name, 'UPDATE', $diff['old'], $diff['new'] );
         if ( !$ok )
-          throw new RuntimeException( 'Audit insert failed for ' . $audit_action . ', personID ' . $personID );
+          throw new RuntimeException( 'Audit insert failed for UPDATE, personID ' . $personID );
       }
 
       $link->commit();
-      account_release_actor( $link );
     }
     catch ( RuntimeException $e )
     {
       $link->rollback();
-      account_release_actor( $link );
       error_log( $e->getMessage() );
       $_SESSION['message'] = 'An error occurred and the account was not updated. Please try again.';
       _eu_stash_repost( 'update', $_POST );
@@ -752,96 +702,35 @@ function do_create($link)
 
   include __DIR__ . '/get_user_info.php';
 
-  $guid = uuid();
-
   if ( empty($message) )
   {
-    $userlevel = 1; // default for new users
-
-    $query = "INSERT INTO people " .
-             "SET lname        = ?, " .
-             "fname            = ?, " .
-             "personGUID       = ?, " .
-             "organization     = ?, " .
-             "address          = ?, " .
-             "city             = ?, " .
-             "state            = ?, " .
-             "zip              = ?, " .
-             "country          = ?, " .
-             "phone            = ?, " .
-             "email            = ?, " .
-             "userlevel        = ?, " .
-             "advancelevel     = 0, " .
-             "activated        = 1, " .
-             "userNamePAM      = ?, " .
-             "password         = '__invalid__', " .
-             "signup           = NOW()  ";    // account_enabled defaults to 1
-    $args = [ $lname, $fname, $guid, $organization, $address, $city, $state, $zip, $country, $phone, $email,
-        $userlevel, $userNamePAM ];
-    $args_type = 'sssssssssssis';
-    if ( isset( $enable_GMP ) && $enable_GMP ) {
-      $query .= ", gmpReviewerRole = ? ";
-      $args[] = $gmpReviewerRole;
-      $args_type .= 's';
-    }
-    if ( isset( $enable_PAM ) && $enable_PAM ) {
-        $query .= ", authenticatePAM = ? ";
-        $args[] = $authenticatePAM;
-        $args_type .= 'i';
-    }
-    $stmt = $link->prepare( $query );
-    $stmt->bind_param( $args_type, ...$args );
-
     if ( !ensure_audit_flag_column( $link ) )
     {
       _eu_refuse_without_audit_column( 'create' );
       return;
     }
 
-    $link->begin_transaction();
-    account_declare_actor( $link, eu_actor_id() );
-    try
+    $userlevel = 1; // default for new users
+    $set_gmp   = ( isset( $enable_GMP ) && $enable_GMP ) ? 1 : 0;
+    $set_pam   = ( isset( $enable_PAM ) && $enable_PAM ) ? 1 : 0;
+
+    // The database creates the account as a registered user and writes the audit record with the actor
+    $row = eu_call( $link,
+      'CALL account_create( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )',
+      'i' . 'ssssssssss' . 's' . 'i' . 's' . 'i' . 'i',
+      [ eu_actor_id(), $lname, $fname, $organization, $address, $city, $state, $zip, $country, $phone, $email,
+        $userNamePAM ?? $email, $set_gmp, $gmpReviewerRole ?? 'NONE', $set_pam, intval( $authenticatePAM ?? 0 ) ] );
+    $status = $row === null ? -1 : intval( $row['status'] );
+    if ( $status !== EU_STATUS_OK )
     {
-      if ( !$stmt->execute() )
-        throw new RuntimeException( 'Create failed: ' . $stmt->error );
-      $new = $stmt->insert_id;
-      $stmt->close();
-
-      // Fetch the newly created row to capture DB-applied defaults in the audit record.
-      $snap_stmt = $link->prepare(
-        "SELECT lname, fname, organization, address, city, state, zip, country,
-                phone, email, activated, account_enabled, userlevel, advancelevel,
-                clusterAuthorizations, gmpReviewerRole, authenticatePAM, userNamePAM
-         FROM people WHERE personID = ?"
-      );
-      $snap_stmt->bind_param( 'i', $new );
-      if ( !$snap_stmt->execute() )
-        throw new RuntimeException( 'Post-create snapshot query failed: ' . $snap_stmt->error );
-      $snap_result     = $snap_stmt->get_result();
-      $create_snapshot = $snap_result->fetch_assoc();
-      $snap_result->close();
-      $snap_stmt->close();
-
-      $ok = write_audit_row( $link, $new,
-                              $create_snapshot['email'] ?? null,
-                              trim( ( $create_snapshot['fname'] ?? '' ) . ' ' . ( $create_snapshot['lname'] ?? '' ) ) ?: null,
-                              'CREATE', null, $create_snapshot );
-      if ( !$ok )
-        throw new RuntimeException( 'Audit insert failed for CREATE, personID ' . $new );
-
-      $link->commit();
-      account_release_actor( $link );
-    }
-    catch ( RuntimeException $e )
-    {
-      $link->rollback();
-      account_release_actor( $link );
-      error_log( $e->getMessage() );
-      $_SESSION['message'] = 'An error occurred and the account was not created. Please try again.';
+      error_log( 'account_create returned ' . $status );
+      $_SESSION['message'] = $status === -1 ? 'An error occurred and the account was not created. Please try again.'
+                                            : eu_status_message( $status, 'create' );
       _eu_stash_repost( 'create', $_POST );
       _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
       return;
     }
+    $new = intval( $row['personID'] );
 
     if ( $enable_PAM ) {
       $_SESSION['message'] = grant_integrity( $userNamePAM, $authenticatePAM, $userlevel );
