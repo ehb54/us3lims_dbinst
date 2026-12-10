@@ -98,7 +98,10 @@ function us3_dbinst_config_overlay_optional_types()
     'lims_token_issuer_host'     => 'string',
     'lims_token_issuer_port'     => 'integer',
     'token_save_user'            => 'string',
-    'token_save_password'        => 'string'
+    'token_save_password'        => 'string',
+    // The save executable and its configuration file, which the session-token plugin runs
+    'lims_token_helper'          => 'string',
+    'lims_token_helper_config'   => 'string'
   );
 }
 
