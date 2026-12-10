@@ -6,15 +6,17 @@
  *
  */
 include_once 'checkinstance.php';
+include 'config.php';
+include 'db.php';
+include 'lib/report_authority.php';
 
-if ( ( $_SESSION['userlevel'] != 4 ) &&
-     ( $_SESSION['userlevel'] != 5 ) )  // global admins only
+// The instance database decides who may see the cross-instance statistics (the host operator)
+if ( ! export_allowed( $link, 'globaldb_stats' ) )
 {
   header('Location: index.php');
   exit();
 }
 
-include 'config.php';
 include 'current_db_list.php';
 include 'lib/utility.php';
 
@@ -563,8 +565,9 @@ HTML;
   echo $notes;
   //$export[$counter]['Notes'] = strip_tags( $notes );
 
-  $_SESSION['exporttitle'] = $page_title;
-  $_SESSION['exportfile']  = $export;
+  $_SESSION['exporttitle']    = $page_title;
+  $_SESSION['exportfile']     = $export;
+  $_SESSION['exportproducer'] = array( 'id' => (int) $_SESSION['id'], 'page' => 'globaldb_stats', 'time' => time() );
 
 }
 ?>
