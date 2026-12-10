@@ -303,6 +303,7 @@ try {
     if ( $stmt ) $stmt->bind_param( 'si', $actor_token, $personID );
   } else {
     $stmt = $link->prepare( "CALL account_session_open( ?, ?, ? )" );
+    $md5pass = md5( $passwd );
     if ( $stmt ) $stmt->bind_param( 'sss', $actor_token, $loginname, $md5pass );
   }
   if ( ! $stmt ) {
