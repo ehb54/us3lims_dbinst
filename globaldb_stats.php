@@ -2,36 +2,57 @@
 /*
  * globaldb_stats.php
  *
- * A home page for generating/viewing/exporting global database stats
+ * A home page for generating/viewing/exporting global database stats. Host operators only: the
+ * rebuild copies every instance's people and jobs into one database, which is a host duty.
+ * The rebuild is a POST with the page's token, audited, and one at a time. Where the host keeps
+ * its database credentials out of the web tier (no us3php and limsadmin sections in the web
+ * credential file), the rebuild is the host command `uslims_usage.php --create` and the quarterly
+ * report reads through the read-only [globalstats] entry, when the host provides one.
  *
  */
 include_once 'checkinstance.php';
 include 'config.php';
 include 'db.php';
+include 'current_db_list.php';
+include 'lib/utility.php';
+include 'lib/host_operator.php';
+include 'lib/host_sql.php';
 include 'lib/report_authority.php';
 
-// The instance database decides who may see the cross-instance statistics (the host operator)
+host_operator_require( $_SESSION );   // Host operators only: level 5 and on the host's list
+
+// The instance database also decides (level 5 and this page) with the person's sign-in token
 if ( ! export_allowed( $link, 'globaldb_stats' ) )
 {
   header('Location: index.php');
   exit();
 }
 
-include 'current_db_list.php';
-include 'lib/utility.php';
-
-$v1user    = "us3php";
-$v2user    = "lims3_admin";
-$v1pass    = $configs[ 'us3php' ][ 'password' ];
-$v2pass    = $configs[ 'limsadmin' ][ 'password' ];
 $global_db = 'uslims3_global';
 
-// Specific DB setup for functions in this file
-$conn1   = mysqli_connect( $dbhost, $v1user, $v1pass, $dbname )
-           or die("Could not connect to $dbhost, $dbname \n");
+// What this web tier may open. Present on hosts that have not moved their credentials out of reach.
+$v1pass = $configs[ 'us3php' ][ 'password' ] ?? null;
+$v2pass = $configs[ 'limsadmin' ][ 'password' ] ?? null;
+$can_generate = is_string( $v1pass ) && is_string( $v2pass );
+// The global database for the report: the legacy admin account, else the read-only entry the host provides
+if ( is_string( $v2pass ) )
+  $stats_login = array( 'lims3_admin', $v2pass );
+elseif ( isset( $configs[ 'globalstats' ][ 'user' ], $configs[ 'globalstats' ][ 'password' ] ) )
+  $stats_login = array( (string) $configs[ 'globalstats' ][ 'user' ], (string) $configs[ 'globalstats' ][ 'password' ] );
+else
+  $stats_login = null;
 
-$conn2   = mysqli_connect( $dbhost, $v2user, $v2pass, $global_db )
-           or die("Could not connect to $dbhost, $global_db\n");
+$conn1 = null;   // the instance databases, opened for the rebuild only
+$conn2 = null;   // the global database
+
+function stats_open_global()
+{
+  global $conn2, $stats_login, $dbhost, $global_db;
+
+  if ( $conn2 === null && $stats_login !== null )
+    $conn2 = @mysqli_connect( $dbhost, $stats_login[ 0 ], $stats_login[ 1 ], $global_db ) ?: null;
+  return $conn2;
+}
 
 // Make sure output buffering is off and cleared for this page
 while (ob_get_level())
@@ -77,12 +98,20 @@ include 'header.php';
   <!-- Place page content here -->
 
 <?php
+echo host_operator_notice( $_SESSION );
+
 // Generate global data or view/export report
 if (isset($_POST['generate']))
-  generate();
+  generate_request();
 
 else if ( isset($_POST['by_quarter']) )
-  by_quarter();
+{
+  if ( stats_open_global() === null )
+    echo "<p class='message'>The report cannot read the global database from the web: this host has no read-only"
+       . " [globalstats] entry in the web credential file. Run <code>uslims_usage.php --csv</code> on the host.</p>\n";
+  else
+    by_quarter();
+}
 
 // Menu and general stuff
 $start_year_menu = start_year_menu();
@@ -98,8 +127,15 @@ foreach ( $cluster_list as $key => $value )
 }
 $count_boxes = count( $cluster_list ) + 1;
 
+$csrf_field = "<input type='hidden' name='csrf_token' value='" . host_h( csrf_token() ) . "' />";
+$self_url   = host_h( $_SERVER['PHP_SELF'] );
+$generate_cell = $can_generate
+  ? "<input type='submit' name='generate' value='Generate Global DB' /> (Just do this once.)"
+  : "Run <code>uslims_usage.php --create</code> on the host to rebuild the global tables.";
+
 echo <<<HTML
-<form action="{$_SERVER['PHP_SELF']}" method='post'>
+<form action="$self_url" method='post'>
+  $csrf_field
   <fieldset>
   <label>Select from the following information</label>
 
@@ -112,8 +148,7 @@ echo <<<HTML
 $cluster_boxes
 
   <tr><th rowspan='2'>Actions:</th>
-      <td><input type='submit' name='generate' value='Generate Global DB' />
-          (Just do this once.)</td>
+      <td>$generate_cell</td>
   </tr>
   <tr><td><input type='submit' name='by_quarter' value='Quarterly Report' /></td>
   </tr>
@@ -150,6 +185,63 @@ function start_year_menu()
   $menu .= "</select>\n";
 
   return $menu;
+}
+
+/*
+ * The rebuild request: the page's token, the credentials, one rebuild at a time, and a record of
+ * its start and end (or of why it was refused). The statements of generate() are unchanged.
+ */
+function generate_request()
+{
+  global $link, $dbname, $dbhost, $can_generate, $v1pass, $v2pass, $global_db, $conn1, $conn2;
+
+  if ( !hash_equals( csrf_token(), (string) ( $_POST['csrf_token'] ?? '' ) ) )
+  {
+    echo "<p class='message'>The form expired. Nothing was rebuilt; submit it again.</p>\n";
+    return;
+  }
+  if ( !$can_generate )
+  {
+    echo "<p class='message'>This web tier holds no database credentials for the rebuild. Run"
+       . " <code>uslims_usage.php --create</code> on the host.</p>\n";
+    return;
+  }
+
+  $conn1 = @mysqli_connect( $dbhost, 'us3php', $v1pass, $dbname );
+  $conn2 = @mysqli_connect( $dbhost, 'lims3_admin', $v2pass, $global_db );
+  if ( !$conn1 || !$conn2 )
+  {
+    echo "<p class='message'>Could not connect to the databases for the rebuild.</p>\n";
+    return;
+  }
+
+  // A named lock on the server: a second rebuild, from any instance, is refused while one runs
+  $got = mysqli_query( $conn2, "SELECT GET_LOCK( 'us3_global_stats_rebuild', 0 )" );
+  $row = $got ? mysqli_fetch_row( $got ) : null;
+  if ( !$row || (int) $row[0] !== 1 )
+  {
+    host_stats_audit_call( $link, $dbname, 'REFUSED', 'another rebuild is running' );
+    echo "<p class='message'>Another rebuild is running. Try again when it has finished.</p>\n";
+    return;
+  }
+  if ( !host_stats_audit_call( $link, $dbname, 'START', 'rebuild' ) )
+  {
+    mysqli_query( $conn2, "DO RELEASE_LOCK( 'us3_global_stats_rebuild' )" );
+    echo "<p class='message'>The rebuild could not be recorded in the audit, so it was not started.</p>\n";
+    return;
+  }
+
+  generate();
+
+  host_stats_audit_call( $link, $dbname, 'DONE', '' );
+  mysqli_query( $conn2, "DO RELEASE_LOCK( 'us3_global_stats_rebuild' )" );
+}
+
+function host_stats_audit_call( $link, $dbname, $phase, $detail )
+{
+  require_once __DIR__ . '/lib/job_authority.php';
+  $rows = job_authority_call( $link, $dbname, 'host_stats_audit', 'sss', array( job_authority_token(), $phase, $detail ) );
+  return $rows && (int) $rows[0]['status'] === 0;
 }
 
 /*
@@ -214,18 +306,20 @@ function generate()
       $investigatorName = preg_replace( "/D\'/", "D", $investigatorName );
       $submitterName    = preg_replace( "/D\'/", "D", $submitterName );
 
+      // Values come from tenant databases; each goes into the global database escaped
+      $esc = function ( $v ) use ( $conn2 ) { return mysqli_real_escape_string( $conn2, (string) $v ); };
       $query  = "INSERT INTO submissions " .
-                "SET HPCAnalysis_ID = $HPCAnalysisRequestID, " .
-                "db = '$db', " .
-                "DateTime = '$startTime', " .
-                "EndDateTime = '$endTime', " .
-                "CPUTime = '$CPUTime', " .
-                "Cluster_Name = '$clusterName', " .
-                "CPU_Number = $CPUCount, " .
-                "InvestigatorID = $investigatorID, " .
-                "Investigator_Name = '$investigatorName', " .
-                "SubmitterID = $submitterID, " .
-                "Submitter_Name = '$submitterName' ";
+                "SET HPCAnalysis_ID = " . (int) $HPCAnalysisRequestID . ", " .
+                "db = '" . $esc( $db ) . "', " .
+                "DateTime = '" . $esc( $startTime ) . "', " .
+                "EndDateTime = '" . $esc( $endTime ) . "', " .
+                "CPUTime = '" . $esc( $CPUTime ) . "', " .
+                "Cluster_Name = '" . $esc( $clusterName ) . "', " .
+                "CPU_Number = " . (int) $CPUCount . ", " .
+                "InvestigatorID = " . (int) $investigatorID . ", " .
+                "Investigator_Name = '" . $esc( $investigatorName ) . "', " .
+                "SubmitterID = " . (int) $submitterID . ", " .
+                "Submitter_Name = '" . $esc( $submitterName ) . "' ";
       mysqli_query( $conn2, $query )
             or die("Query failed : $query\n" . mysqli_error($conn2));
     }
@@ -257,15 +351,17 @@ function generate()
       }
       $investigatorName = preg_replace( "/D\'/", "D", $investigatorName );
 
+      // The global tables are in the global database: this insert went to the instance connection before
+      $esc = function ( $v ) use ( $conn2 ) { return mysqli_real_escape_string( $conn2, (string) $v ); };
       $query  = "INSERT INTO investigators " .
-                "SET InvestigatorID = $personID, " .
-                "Investigator_Name = '$investigatorName', " .
-                "db = '$db', " .
-                "Email = '$email', " .
-                "Signup = '$signup', " .
-                "LastLogin = '$lastLogin', " .
-                "Userlevel = '$userlevel' ";
-      mysqli_query( $conn1, $query )
+                "SET InvestigatorID = " . (int) $personID . ", " .
+                "Investigator_Name = '" . $esc( $investigatorName ) . "', " .
+                "db = '" . $esc( $db ) . "', " .
+                "Email = '" . $esc( $email ) . "', " .
+                "Signup = '" . $esc( $signup ) . "', " .
+                "LastLogin = '" . $esc( $lastLogin ) . "', " .
+                "Userlevel = '" . $esc( $userlevel ) . "' ";
+      mysqli_query( $conn2, $query )
             or die("Query failed : $query\n" . mysqli_error($conn2));
 
       echo ".";

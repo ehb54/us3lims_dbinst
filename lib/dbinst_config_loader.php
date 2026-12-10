@@ -267,6 +267,38 @@ function us3_dbinst_config_credentials_file()
   return $home === null ? '' : $home . '/lims/.us3lims.ini';
 }
 
+/*
+ * The web credential file: the sections the web tier needs (gfac, and an optional read-only
+ * globalstats), written by the host's upgrade next to the host file. Once it exists, web requests
+ * read it and the host file can be made unreadable to the web account. Without it, the host file is
+ * read as before.
+ */
+function us3_dbinst_config_web_credentials_file()
+{
+  if ( defined( 'US3_DBINST_WEB_CREDENTIALS_FILE' ) )
+    return US3_DBINST_WEB_CREDENTIALS_FILE;
+
+  $home = us3_dbinst_config_us3_home();
+  return $home === null ? '' : $home . '/lims/.us3lims-web.ini';
+}
+
+/* The file a request reads: the web file for web requests when it is there, else the host file. */
+function us3_dbinst_config_credentials_source( $sapi = null )
+{
+  $sapi = $sapi === null ? php_sapi_name() : $sapi;
+  $host = us3_dbinst_config_credentials_file();
+  $web  = us3_dbinst_config_web_credentials_file();
+  $web_usable = $web !== '' && is_file( $web ) && is_readable( $web );
+  $host_usable = $host !== '' && is_file( $host ) && is_readable( $host );
+
+  // Command-line tools run as the host account and keep the full host file when they can read it
+  if ( $sapi === 'cli' && $host_usable )
+    return $host;
+  if ( $web_usable )
+    return $web;
+  return $host;
+}
+
 function us3_dbinst_config_path_with_slash( $path )
 {
   return rtrim( $path, '/' ) . '/';
@@ -393,7 +425,7 @@ function us3_dbinst_config_load( $instance, $root = null,
 
   if ( $load_credentials )
   {
-    $cfgfile = us3_dbinst_config_credentials_file();
+    $cfgfile = us3_dbinst_config_credentials_source();
     if ( $cfgfile === '' || !is_file( $cfgfile ) || !is_readable( $cfgfile ) )
       us3_dbinst_config_fail( 'credential INI file is missing or unreadable' );
 

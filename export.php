@@ -7,8 +7,10 @@
  * export may be taken, and records it.
  */
 include_once 'checkinstance.php';
+include 'config.php';
 include 'db.php';
 include 'lib/report_authority.php';
+include 'lib/host_operator.php';
 
 // The buffer lives this long after the page built it
 const EXPORT_BUFFER_SECONDS = 900;
@@ -38,6 +40,14 @@ if ( ! is_array( $producer )
   unset( $_SESSION['exportfile'], $_SESSION['exporttitle'], $_SESSION['exportproducer'] );
   echo "<pre>No data has been selected</pre>\n";
   exit();
+}
+
+// The cross-instance statistics go only to a host operator (level 5 and on the host's list); the instance
+// database does not see the list, so it is checked here, before anything is recorded
+if ( ( $producer['page'] ?? '' ) === 'globaldb_stats' && ! is_host_operator( $_SESSION ) )
+{
+  unset( $_SESSION['exportfile'], $_SESSION['exporttitle'], $_SESSION['exportproducer'] );
+  export_refuse();
 }
 
 $export = array_values( $_SESSION['exportfile'] );

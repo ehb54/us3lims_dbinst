@@ -2,19 +2,19 @@
 /*
  * mysql_admin.php
  *
- * Admin's page to enter SQL queries directly
+ * Host operator's page to enter SQL queries directly. Statements that only read run read-only; a
+ * statement that changes data needs the "Allow changes" box. Every statement is recorded in the access
+ * audit by its SHA-256 digest before it runs.
  *
  */
 include_once 'checkinstance.php';
-
-if ( $_SESSION['userlevel'] != 5 )    // Super admin only
-{
-  header('Location: index.php');
-  exit();
-} 
-
 include 'config.php';
 include 'db.php';
+include 'lib/utility.php';
+include 'lib/host_operator.php';
+include 'lib/host_sql.php';
+
+host_operator_require( $_SESSION );   // Host operators only
 
 $page_title = 'MySQL Administration';
 include 'header.php';
@@ -24,63 +24,88 @@ include 'header.php';
   <h1 class="title">MySQL Administration</h1>
 
 <?php
+echo host_operator_notice( $_SESSION );
+
 if (isset($_POST['do_sql']))
 {
   // Process the submitted SQL statement
-  $query =  stripslashes( $_POST['query'] );
-  $result = mysqli_query( $link, $query ) 
-            or die ("Query failed : $query<br />" . mysqli_error($link));
+  $query = stripslashes( (string) ( $_POST['query'] ?? '' ) );
 
   // Display another SQL input box at the top of the screen
   SQL_input_form($query);
 
-  // Check to see if we have a result
-  if (!$result)
-        die ("Invalid query : $query<br />" . mysqli_error($link));
+  $kind       = host_sql_statement_kind( $query );
+  $write_mode = ( $_POST['write_mode'] ?? '' ) === '1';
 
-  // Check to see if we have any rows
-  else if ($result === TRUE)
+  if ( !hash_equals( csrf_token(), (string) ( $_POST['csrf_token'] ?? '' ) ) )
   {
-    // The result of an UPDATE, DELETE, DROP, INSERT, etc.
-    $rows = mysqli_affected_rows($link);
-    echo "<p class='m-2em-0-20em'>$rows rows affected</p>\n";
+    echo "<p class='m-2em-0-20em'>The form expired. Nothing was run; submit it again.</p>\n";
   }
-    
-  // Only SELECT, DESCRIBE, etc. here
-  else if (mysqli_num_rows($result) < 1)
+  elseif ( $kind === 'WRITE' && !$write_mode )
   {
-    echo "<p class='m-2em-0-20em'>No rows returned</p>\n";
+    host_sql_audit( $link, $dbname, $query, 'REFUSED' );
+    echo "<p class='m-2em-0-20em'>This statement can change data, so it was not run. Tick &ldquo;Allow changes&rdquo; to run it.</p>\n";
   }
-
+  elseif ( !host_sql_audit( $link, $dbname, $query, $kind ) )
+  {
+    echo "<p class='m-2em-0-20em'>The statement could not be recorded in the audit, so it was not run.</p>\n";
+  }
   else
   {
-    // Display query results in a table
-    $num_cols = mysqli_num_fields($result);
-    echo "<table cellspacing='0' class='style1'>\n" .
-         "  <thead><tr><th colspan='$num_cols'>Query Result</th></tr></thead>\n" .
-         "  <tbody>\n" .
-         "  <tr>\n";
+    if ( $kind === 'READ' )
+      mysqli_query( $link, 'START TRANSACTION READ ONLY' );
+    $result = mysqli_query( $link, $query );
+    $error  = $result ? '' : mysqli_error( $link );
+    $rows   = $result === TRUE ? mysqli_affected_rows( $link ) : 0;
+    if ( $kind === 'READ' )
+      mysqli_query( $link, 'ROLLBACK' );
 
-    // First, table headers with column names
-    for ($i = 0; $i < $num_cols; $i++)
+    if ( !$result )
+      echo "<p class='m-2em-0-20em'>Query failed: " . host_h( $error ) . "</p>\n";
+
+    // Check to see if we have any rows
+    else if ($result === TRUE)
     {
-      $field_name = mysqli_fetch_field_direct($result, $i)->name;
-      echo "    <th>$field_name</th>\n";
+      // The result of an UPDATE, DELETE, DROP, INSERT, etc.
+      echo "<p class='m-2em-0-20em'>" . (int) $rows . " rows affected</p>\n";
     }
-    echo "</tr>\n";
 
-    // Now the query's returned data
-    while ($row = mysqli_fetch_array($result, MYSQLI_NUM))
+    // Only SELECT, DESCRIBE, etc. here
+    else if (mysqli_num_rows($result) < 1)
     {
-      echo "<tr>\n";
-      foreach ($row as $column)
+      echo "<p class='m-2em-0-20em'>No rows returned</p>\n";
+    }
+
+    else
+    {
+      // Display query results in a table
+      $num_cols = mysqli_num_fields($result);
+      echo "<table cellspacing='0' class='style1'>\n" .
+           "  <thead><tr><th colspan='$num_cols'>Query Result</th></tr></thead>\n" .
+           "  <tbody>\n" .
+           "  <tr>\n";
+
+      // First, table headers with column names
+      for ($i = 0; $i < $num_cols; $i++)
       {
-        echo "  <td>$column</td>\n";
+        $field_name = mysqli_fetch_field_direct($result, $i)->name;
+        echo "    <th>" . host_h( $field_name ) . "</th>\n";
       }
       echo "</tr>\n";
+
+      // Now the query's returned data
+      while ($row = mysqli_fetch_array($result, MYSQLI_NUM))
+      {
+        echo "<tr>\n";
+        foreach ($row as $column)
+        {
+          echo "  <td>" . host_h( $column ) . "</td>\n";
+        }
+        echo "</tr>\n";
+      }
+      echo "  </tbody>\n" .
+           "</table>\n";
     }
-    echo "  </tbody>\n" .
-         "</table>\n";
   }
 }
 
@@ -91,8 +116,9 @@ else
 
   // Display the table structures
   $query = "SHOW TABLES ";
-  $result = mysqli_query( $link, $query ) 
-            or die("Query failed : $query<br />" . mysqli_error($link));
+  $result = mysqli_query( $link, $query )
+            or die("Query failed : " . host_h( mysqli_error($link) ));
+  $tables = array();
   while ($row = mysqli_fetch_array($result, MYSQLI_NUM))
     $tables[] = $row[0];
 
@@ -100,11 +126,11 @@ else
   echo "<h4>Table structures:</h4>\n";
   foreach ($tables as $table)
   {
-    $query = "DESC $table ";
-    $result = mysqli_query( $link, $query ) 
-              or die ("Query failed : $query<br />" . mysqli_error($link));
+    $query = "DESC `" . str_replace( '`', '``', $table ) . "` ";
+    $result = mysqli_query( $link, $query )
+              or die ("Query failed : " . host_h( mysqli_error($link) ));
     echo "<table cellspacing='0' cellpadding='4' class='style1'>\n" .
-         "  <thead><tr><th colspan='6'>$table</th></tr></thead>\n" .
+         "  <thead><tr><th colspan='6'>" . host_h( $table ) . "</th></tr></thead>\n" .
          "  <tbody>\n" .
          "  <tr>\n" .
          "    <th>Field</th>\n" .
@@ -116,14 +142,10 @@ else
          "  </tr>\n";
     while ($row = mysqli_fetch_array($result))
     {
-      echo "  <tr>\n" .
-           "    <td>$row[0]</td>\n" .
-           "    <td>$row[1]</td>\n" .
-           "    <td>$row[2]</td>\n" .
-           "    <td>$row[3]</td>\n" .
-           "    <td>$row[4]</td>\n" .
-           "    <td>$row[5]</td>\n" .
-           "  </tr>\n";
+      echo "  <tr>\n";
+      for ( $i = 0; $i < 6; $i++ )
+        echo "    <td>" . host_h( $row[$i] ) . "</td>\n";
+      echo "  </tr>\n";
     }
     echo "  </tbody>\n" .
          "</table>\n";
@@ -140,9 +162,11 @@ exit();
 
 function SQL_input_form($last_query = "")
 {
-    echo "<form action='$_SERVER[PHP_SELF]' method='post'>\n"
+    echo "<form action='" . host_h( $_SERVER['PHP_SELF'] ) . "' method='post'>\n"
+        . "<input type='hidden' name='csrf_token' value='" . host_h( csrf_token() ) . "' />\n"
         . "<p>mysql> <br />"
-        . "<textarea name='query' rows='6' cols='65' wrap='virtual'>$last_query</textarea><br />\n"
+        . "<textarea name='query' rows='6' cols='65' wrap='virtual'>" . host_h( $last_query ) . "</textarea><br />\n"
+        . "<label><input type='checkbox' name='write_mode' value='1' /> Allow changes (statements that read run read-only without it)</label><br />\n"
         . "<input type='submit' name='do_sql' value='Submit' />\n"
         . "</p></form>\n";
 }
