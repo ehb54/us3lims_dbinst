@@ -10,6 +10,8 @@
  * this file and calls the same functions as before.
  */
 
+require_once __DIR__ . '/lib/account_roles.php';
+
 // ---------------------------------------------------------------------------
 // Repost on validation failure
 // ---------------------------------------------------------------------------
@@ -260,23 +262,17 @@ function audit_load_instrument_permissions( $link, $personID )
 // ---------------------------------------------------------------------------
 
 // Returns true if the actor (by userlevel) may manage the target (by userlevel).
-// userlevel 4 and 5: may manage anyone.
-// userlevel 0: may manage userlevel 0-3 only.
+// userlevel 5: any account. userlevel 4: levels 0-5. userlevel 0: levels 0-3.
 // All other actors: denied (they should not be on this page at all).
 function can_manage_userlevel( $actor_level, $target_level )
 {
-  $actor_level  = intval( $actor_level );
-  $target_level = intval( $target_level );
+  return account_may_manage( $actor_level, $target_level );
+}
 
-  if ( $actor_level == 4 || $actor_level == 5 ) {
-    return true;
-  }
-
-  if ( $actor_level == 0 ) {
-    return $target_level <= 3;
-  }
-
-  return false;
+// The signed-in person, who never changes while working on behalf of another.
+function eu_actor_id()
+{
+  return intval( $_SESSION['loginID'] ?? ( $_SESSION['id'] ?? 0 ) );
 }
 
 // Loads userlevel for a given personID from the database.
@@ -378,6 +374,13 @@ function do_delete($link)
     return;
   }
 
+  // Nobody deletes their own account here, and only a host operator deletes a host operator.
+  if ( !account_may_change_authority( $actor_level, eu_actor_id(), $personID, $target_level ) ) {
+    $_SESSION['message'] = "Not authorized to delete this account.";
+    _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
+    return;
+  }
+
   // Without $admin_list the admin accounts cannot be protected, so refuse.
   if ( empty( $admin_list ) || !is_array( $admin_list ) ) {
     $_SESSION['message'] = "Account deletion is disabled: \$admin_list is not set in global_config.php.";
@@ -394,6 +397,7 @@ function do_delete($link)
   }
 
   $link->begin_transaction();
+  account_declare_actor( $link, eu_actor_id() );
   try
   {
     // Fetch full row snapshot for audit inside the transaction so the
@@ -440,10 +444,12 @@ function do_delete($link)
     }
 
     $link->commit();
+    account_release_actor( $link );
   }
   catch ( RuntimeException $e )
   {
     $link->rollback();
+    account_release_actor( $link );
     error_log( $e->getMessage() );
     $_SESSION['message'] = 'An error occurred and the account was not deleted. Please try again.';
     _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
@@ -487,16 +493,15 @@ function do_update($link)
   $userlevel       = intval( $_POST['userlevel'] );
   $advancelevel    = $_POST['advancelevel'];
 
-  // Prevent userlevel escalation beyond what the actor is authorized to assign.
-  // userlevel 0 may only assign userlevel 0-3; userlevel 4/5 may assign 0-4.
+  // Role and status are changed only where the actor has that authority over this account:
+  // never one's own, only a host operator's for a host operator, and a role no higher than the
+  // actor's grant ceiling (levels 0-3 for an account administrator, 0-4 for a superuser). A request
+  // beyond that keeps the stored value, is audited as a rejection, and the rest of the edit goes ahead.
   $escalation_notes = null;
-  if ( $actor_level == 0 && $userlevel > 3 ) {
-    $escalation_notes = 'Submitted userlevel ' . intval( $_POST['userlevel'] ) . ' rejected; actor (level 0) may assign 0-3 only.';
-    $userlevel = $target_level;   // silently preserve existing value
-  }
-  if ( ( $actor_level == 4 || $actor_level == 5 ) && $userlevel > 4 ) {
-    $escalation_notes = 'Submitted userlevel ' . intval( $_POST['userlevel'] ) . ' rejected; userlevel 5 cannot be assigned via UI.';
-    $userlevel = $target_level;   // userlevel 5 cannot be assigned via UI
+  if ( !account_may_grant( $actor_level, eu_actor_id(), $personID, $target_level, $userlevel ) ) {
+    $escalation_notes = 'Submitted role ' . $userlevel . ' rejected for actor level ' . $actor_level
+                      . '; kept ' . $target_level . '.';
+    $userlevel = $target_level;
   }
 
   if ( isset( $enable_GMP ) && $enable_GMP ) {
@@ -547,6 +552,7 @@ function do_update($link)
   if ( empty($message) )
   {
     $link->begin_transaction();
+    account_declare_actor( $link, eu_actor_id() );
     try
     {
       // Fetch pre-update snapshot for audit diff inside the transaction so the
@@ -565,6 +571,17 @@ function do_update($link)
       $pre_snapshot = $pre_result->fetch_assoc();
       $pre_result->close();
       $pre_stmt->close();
+
+      // Account status follows the same rule as the role: an edit that is not the actor's to make
+      // leaves the stored status in place, so an unrelated profile edit never activates, deactivates,
+      // enables or disables anyone.
+      if ( !account_may_change_authority( $actor_level, eu_actor_id(), $personID, $target_level ) ) {
+        if ( $activated != intval( $pre_snapshot['activated'] ) || $account_enabled != intval( $pre_snapshot['account_enabled'] ) )
+          $escalation_notes = trim( ( $escalation_notes ?? '' ) . ' Submitted account status rejected for actor level '
+                                    . $actor_level . '; kept.' );
+        $activated       = intval( $pre_snapshot['activated'] );
+        $account_enabled = intval( $pre_snapshot['account_enabled'] );
+      }
 
       // Augment people snapshot with instrument permissions so permit changes
       // are included in the audit diff alongside people field changes.
@@ -683,10 +700,12 @@ function do_update($link)
       }
 
       $link->commit();
+      account_release_actor( $link );
     }
     catch ( RuntimeException $e )
     {
       $link->rollback();
+      account_release_actor( $link );
       error_log( $e->getMessage() );
       $_SESSION['message'] = 'An error occurred and the account was not updated. Please try again.';
       _eu_stash_repost( 'update', $_POST );
@@ -780,6 +799,7 @@ function do_create($link)
     }
 
     $link->begin_transaction();
+    account_declare_actor( $link, eu_actor_id() );
     try
     {
       if ( !$stmt->execute() )
@@ -810,10 +830,12 @@ function do_create($link)
         throw new RuntimeException( 'Audit insert failed for CREATE, personID ' . $new );
 
       $link->commit();
+      account_release_actor( $link );
     }
     catch ( RuntimeException $e )
     {
       $link->rollback();
+      account_release_actor( $link );
       error_log( $e->getMessage() );
       $_SESSION['message'] = 'An error occurred and the account was not created. Please try again.';
       _eu_stash_repost( 'create', $_POST );
@@ -877,6 +899,15 @@ function display_record($link)
 
   $row    = mysqli_fetch_array($result, MYSQLI_ASSOC);
 
+  // Profiles are shown only for accounts the viewer may manage
+  if ( !$row || !can_manage_userlevel( $_SESSION['userlevel'], $row['userlevel'] ) )
+  {
+    $result->close();
+    $stmt->close();
+    echo "<p class='message'>Not authorized to view this account.</p>\n";
+    return;
+  }
+
   foreach ($row as $key => $value)
   {
     $$key = (empty($value)) ? "" : html_entity_decode(stripslashes( $value ), ENT_COMPAT | ENT_HTML401);
@@ -885,6 +916,7 @@ function display_record($link)
   $stmt->close();
 
   $userlevel             = $row['userlevel'];    // 0 translates to null
+  $userlevel_name        = htmlentities( account_role_name( $userlevel ), ENT_QUOTES );
   $advancelevel          = $row['advancelevel']; // 0 translates to null
   $gmpReviewerRole       = $row['gmpReviewerRole'] ?? 'NONE';
   $authenticatePAM       = $row['authenticatePAM'] ?? 0;
@@ -995,8 +1027,8 @@ echo<<<HTML
       <tr><th>Account status:</th>
           <td>$account_enabled_disp</td></tr>
       <tr><th colspan='2' class='form-section-header'>Authorization</th></tr>
-      <tr><th>User Level:</th>
-          <td>$userlevel</td></tr>
+      <tr><th>Role:</th>
+          <td>$userlevel_name</td></tr>
       <tr><th>Advance Level:</th>
           <td>$advancelevel</td></tr>
       $extrasGMP
@@ -1024,8 +1056,9 @@ function get_id($link)
     return( $personID );
   }
 
-  // We don't know which record, so just find the first one
-  $query  = "SELECT personID FROM people " .
+  // We don't know which record, so just find the first one this person may manage
+  $querywhere = ( intval( $_SESSION['userlevel'] ?? 0 ) == 0 ) ? "WHERE userlevel BETWEEN 0 AND 3 " : "";
+  $query  = "SELECT personID FROM people $querywhere" .
             "ORDER BY lname, fname " .
             "LIMIT 1 ";
   $result = mysqli_query($link, $query)
@@ -1095,6 +1128,14 @@ function edit_record($link, $override = null)
 
   $row = mysqli_fetch_array($result);
 
+  if ( !$row || !can_manage_userlevel( $_SESSION['userlevel'], $row['userlevel'] ) )
+  {
+    $result->close();
+    $stmt->close();
+    echo "<p class='message'>Not authorized to edit this account.</p>\n";
+    return;
+  }
+
   $lname           = html_entity_decode(stripslashes($row['lname']), ENT_COMPAT | ENT_HTML401);
   $fname           = html_entity_decode(stripslashes($row['fname']), ENT_COMPAT | ENT_HTML401);
   $organization    = html_entity_decode(stripslashes($row['organization']), ENT_COMPAT | ENT_HTML401);
@@ -1157,7 +1198,7 @@ function edit_record($link, $override = null)
   }
 
   // Create dropdowns
-  $userlevel_text    = userlevel_select( $userlevel );
+  $userlevel_text    = account_role_select( $userlevel, $_SESSION['userlevel'], eu_actor_id(), $personID );
   $advancelevel_text = advancelevel_select( $advancelevel );
   $activated_chk     = ( $row['activated'] == 1 )        ? " checked='checked'" : "";
   $acct_enabled_chk  = ( $row['account_enabled'] == 1 )  ? " checked='checked'" : "";
@@ -1328,7 +1369,7 @@ echo<<<HTML
         <td>$acct_enabled_text</td></tr>
 
     <tr><th colspan='2' class='form-section-header'>Authorization</th></tr>
-    <tr><th>User Level:</th>
+    <tr><th>Role:</th>
         <td>$userlevel_text</td></tr>
     <tr><th>Advance Level:</th>
         <td>$advancelevel_text</td></tr>
