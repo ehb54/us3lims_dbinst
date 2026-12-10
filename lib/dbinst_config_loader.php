@@ -84,10 +84,18 @@ function us3_dbinst_config_overlay_required_types()
 function us3_dbinst_config_overlay_optional_types()
 {
   return array(
-    // These are the only v1 base values an instance may replace.
+    // The base values an instance may replace: its feature switches and the site's own identity
+    // and appearance. The host's address, code paths, global database and port stay in the base only.
     'enable_GMP' => 'boolean',
     'enable_PAM' => 'boolean',
     'trust_proxy_https_header' => 'boolean',
+    'org_name'        => 'string',
+    'site_author'     => 'string',
+    'site_keywords'   => 'string',
+    'site_desc'       => 'string',
+    'top_image'       => 'string',
+    'top_banner'      => 'string',
+    'disclaimer_file' => 'string',
     // The account the web pages connect as, when it differs from dbusername/dbpasswd. Those stay the
     // instance owner's, which the upgrade and provisioning tools read from this file. Both or neither.
     'web_dbusername' => 'string',
