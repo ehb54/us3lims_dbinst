@@ -18,6 +18,7 @@ $start_time = dt_now();
 include_once 'config.php';
 include_once 'db.php';
 include_once 'lib/utility.php';
+include_once 'lib/job_authority.php';
 include_once 'lib/dispatch_queue.php';
 
 // Metascheduler requests waiting for dispatch come first, from their dispatch rows.
@@ -47,8 +48,16 @@ if ( ! $globaldb )
   return;
 }
 
-// Single-tenant deployments restrict level-4 admins to the current database.
-$is_local_deploy = is_single_tenant_deployment();
+// What the signed-in person may list, as the database decides: their own jobs, this instance's, or (host
+// operator, multi-tenant host only) every instance's.
+$scope = job_view_scope( $link, $dbname );
+if ( $scope === null )
+{
+  echo "<p>You have no access to the queue.</p>\n";
+  return;
+}
+// A single-tenant deployment never lists other instances, whatever the scope.
+$is_local_deploy = is_single_tenant_deployment() || $scope !== 'host';
 
 // Two clusters can reuse a job number, so rows are keyed by gfac.analysis id
 // and matched to their result by request where it is recorded.
@@ -56,18 +65,18 @@ $request = gfac_analysis_has_request_id( $globaldb ) ? 'analysis.HPCAnalysisRequ
 $columns = "analysis.id, analysis.gfacID, analysis.us3_db, analysis.cluster, analysis.status,"
          . " analysis.metaschedulerClusterExecuting, $request";
 $query  = "SELECT $columns FROM analysis ";
-if ( $is_local_deploy  ||  $_SESSION['userlevel'] < 4 ) {
+if ( $is_local_deploy ) {
   $query .= "WHERE us3_db = '$dbname' ";
 }
 
-if ( $_SESSION['userlevel'] == 2 ) {
+if ( $scope === 'own' ) {
     $submitterGUID = preg_replace( '/^.*_/', '', $_SESSION["user_id"] );
     $query =
         "SELECT $columns"
         . " FROM gfac.analysis"
         . " INNER JOIN $dbname.HPCAnalysisResult ON " . gfac_result_match( $globaldb, "$dbname.HPCAnalysisResult" )
         . " INNER JOIN $dbname.HPCAnalysisRequest ON $dbname.HPCAnalysisResult.HPCAnalysisRequestID = $dbname.HPCAnalysisRequest.HPCAnalysisRequestID"
-        . " WHERE analysis.us3_db = '$dbname' AND $dbname.HPCAnalysisRequest.submitterGUID = '$submitterGUID'"
+        . " WHERE analysis.us3_db = '$dbname' AND ( $dbname.HPCAnalysisRequest.submitterGUID = '$submitterGUID' OR $dbname.HPCAnalysisRequest.investigatorGUID = '$submitterGUID' )"
         . " "
         ;
 }
@@ -261,7 +270,7 @@ foreach( $display_info as $display )
   $content .= "<tr><th><input type='checkbox' class='select_job' data-gfacid='$gfacID' data-cluster='$cancel_cluster' data-runid='$runID' data-analtype='$analType' data-status='$queueStatus' />Run ID:</th>\n" .
             "<td colspan='3'>$runID $triple $db_info</td>\n" .
             "<td rowspan='6'>\n" .
-            display_buttons( $database, $cancel_cluster, $gfacID, $jobEmail, $analysisID ) .
+            display_buttons( $database, $cancel_cluster, $gfacID, $jobEmail, $analysisID, $display['HPCAnalysisRequestID'] ) .
             "</td></tr>\n";
 
   if ( isset( $display['cluster_executing'] ) &&
@@ -378,7 +387,7 @@ function cmp( $a, $b )
 
 // If current user is authorized to delete this job, display
 //  a delete button
-function display_buttons( $current_db, $cluster, $gfacID, $jobEmail, $analysisID )
+function display_buttons( $current_db, $cluster, $gfacID, $jobEmail, $analysisID, $requestID )
 {
   global $display_info;
 
@@ -389,7 +398,7 @@ function display_buttons( $current_db, $cluster, $gfacID, $jobEmail, $analysisID
        || $display_info[$analysisID]['queueStatus'] == 'canceled' )
     return "";
 
-  if ( is_authorized( $current_db, $jobEmail ) )
+  if ( is_authorized( $current_db, $requestID ) )
   {
     // Button to delete current job from the queue
     $buttons = "<form action='queue_viewer.php' method='post'>\n" .
@@ -416,29 +425,17 @@ function display_buttons( $current_db, $cluster, $gfacID, $jobEmail, $analysisID
   return $buttons;
 }
 
-// Figure out if current user is authorized to delete this job
-function is_authorized( $current_db, $jobEmail )
+// Figure out if current user is authorized to delete this job (the instance database decides)
+function is_authorized( $current_db, $requestID )
 {
-  global $dbname;             // The database we're logged into
-  $authorized = false;
+  global $dbname, $link, $scope;   // The database we're logged into, and what the database lets this person list
 
-  // $jobEmail could have multiple emails in it
-  $pos = strpos( $jobEmail, $_SESSION['email'] );
-  // Userlevel >= 4 is always authorized
-  if ($_SESSION['userlevel'] >= 4)
-    $authorized = true;
-
-  // Userlevel 3 is authorized within his own database
-  else if ( ($_SESSION['userlevel'] == 3) &&
-            ($current_db == $dbname)      )
-    $authorized = true;
-
-  // Userlevel 2 is authorized for their own jobs, check if email is in jobEmail
-  else if ( ($_SESSION['userlevel'] >= 2) &&
-            ($pos !== false)              )
-    $authorized = true;
-
-  return ($authorized);
+  // Another instance's job: only the host operator, and only the listing of a multi-tenant host reaches it
+  if ( $current_db !== $dbname )
+    return $scope === 'host';
+  if ( $requestID === null || $requestID === '' )
+    return false;
+  return job_cancel_decision( $link, $dbname, (int) $requestID, null )['allowed'];
 }
 
 
