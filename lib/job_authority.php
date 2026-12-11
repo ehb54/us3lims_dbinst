@@ -69,3 +69,16 @@ function job_cancel_decision( $link, $dbname, $hpcRequestID, $dispatchRequestID,
     return array( 'allowed' => false, 'scope' => null, 'reason' => 'unavailable' );
   return array( 'allowed' => (int) $rows[0]['status'] === 0, 'scope' => $rows[0]['scope'], 'reason' => $rows[0]['reason'] );
 }
+
+// Keeps the level the instance database reports for the sign-in token (the stored level raised by groups)
+// as the session's level, and the stored one beside it. Returns the effective level, or null and leaves
+// the session unchanged when the database cannot say.
+function login_apply_effective_level( $link, $dbname, $token )
+{
+  $rows = job_authority_call( $link, $dbname, 'account_effective_level', 's', array( (string) $token ) );
+  if ( ! $rows || (int) $rows[0]['status'] !== 0 || $rows[0]['effective_level'] === null )
+    return null;
+  $_SESSION['stored_userlevel'] = (int) $rows[0]['stored_level'];
+  $_SESSION['userlevel']        = (int) $rows[0]['effective_level'];
+  return $_SESSION['userlevel'];
+}
