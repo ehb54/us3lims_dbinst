@@ -35,7 +35,7 @@ function host_sql_audit( $link, $dbname, $sql, $kind )
 {
   require_once __DIR__ . '/job_authority.php';
   $rows = job_authority_call( $link, $dbname, 'host_sql_audit', 'sss',
-                              array( job_authority_token(), hash( 'sha256', (string) $sql ), $kind ) );
+                              array( report_authority_token(), hash( 'sha256', (string) $sql ), $kind ) );
   return $rows && (int) $rows[ 0 ][ 'status' ] === 0;
 }
 

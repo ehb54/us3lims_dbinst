@@ -17,7 +17,7 @@ include 'current_db_list.php';
 include 'lib/utility.php';
 include 'lib/host_operator.php';
 include 'lib/host_sql.php';
-include 'lib/report_authority.php';
+include_once 'lib/report_authority.php';
 
 host_operator_require( $_SESSION );   // Host operators only: level 5 and on the host's list
 
@@ -240,7 +240,7 @@ function generate_request()
 function host_stats_audit_call( $link, $dbname, $phase, $detail )
 {
   require_once __DIR__ . '/lib/job_authority.php';
-  $rows = job_authority_call( $link, $dbname, 'host_stats_audit', 'sss', array( job_authority_token(), $phase, $detail ) );
+  $rows = job_authority_call( $link, $dbname, 'host_stats_audit', 'sss', array( report_authority_token(), $phase, $detail ) );
   return $rows && (int) $rows[0]['status'] === 0;
 }
 

@@ -10,7 +10,7 @@ include_once 'checkinstance.php';
 include 'config.php';
 include 'db.php';
 include 'lib/utility.php';   // loads global_config.php, which holds $host_operators
-include 'lib/report_authority.php';
+include_once 'lib/report_authority.php';
 include 'lib/host_operator.php';
 
 // The buffer lives this long after the page built it

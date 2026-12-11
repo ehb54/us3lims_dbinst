@@ -81,7 +81,7 @@ function pam_grant_audit( $kind, $name, $detail )
         return false;
     require_once __DIR__ . '/job_authority.php';
     $rows = job_authority_call( $link, $dbname, 'host_pam_audit', 'ssss',
-                                array( job_authority_token(), $kind, (string) $name, (string) $detail ) );
+                                array( report_authority_token(), $kind, (string) $name, (string) $detail ) );
     return $rows && (int) $rows[0]['status'] === 0;
 }
 
