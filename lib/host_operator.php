@@ -3,9 +3,8 @@
  * host_operator.php
  *
  * Who is a host operator. A host operator is a level 5 account that is also on the host's own list,
- * $host_operators in global_config.php (email addresses or person GUIDs). The list is owned by the host
- * account and is not writable from the web, so no tenant editor can add to it.
- * With no list set, level 5 behaves as it did before and the pages show a notice.
+ * $host_operators in global_config.php (email addresses or person GUIDs). The list is not writable from
+ * the web. With no list set, every level 5 account is a host operator and the pages show a notice.
  */
 
 // The configured list, lowercased, or null when none is set. An empty list is not a list.

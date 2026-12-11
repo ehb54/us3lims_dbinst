@@ -2,10 +2,8 @@
 /*
  * mysql_admin.php
  *
- * Host operator's page to enter SQL queries directly. Statements that only read run read-only; a
- * statement that changes data needs the "Allow changes" box. Every statement is recorded in the access
- * audit by its SHA-256 digest before it runs.
- *
+ * Host operators only: run SQL directly. Reads run read-only; changes need "Allow changes". Each statement
+ * is audited by its SHA-256 digest before it runs.
  */
 include_once 'checkinstance.php';
 include 'config.php';

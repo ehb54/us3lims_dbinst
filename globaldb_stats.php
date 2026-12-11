@@ -2,13 +2,9 @@
 /*
  * globaldb_stats.php
  *
- * A home page for generating/viewing/exporting global database stats. Host operators only: the
- * rebuild copies every instance's people and jobs into one database, which is a host duty.
- * The rebuild is a POST with the page's token, audited, and one at a time. Where the host keeps
- * its database credentials out of the web tier (no us3php and limsadmin sections in the web
- * credential file), the rebuild is the host command `uslims_usage.php --create` and the quarterly
- * report reads through the read-only [globalstats] entry, when the host provides one.
- *
+ * Host operators only: rebuild and view the global database stats. The rebuild is a POST with the page's
+ * token, audited, one at a time. Where the web tier has no admin credentials it is the host command
+ * `uslims_usage.php --create`.
  */
 include_once 'checkinstance.php';
 include 'config.php';

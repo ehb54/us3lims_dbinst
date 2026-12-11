@@ -320,7 +320,7 @@ try {
     $stmt->close();
     if ( $opened && intval( $opened['status'] ) === 0 ) {
       $_SESSION['actor_token'] = $actor_token;
-      // The pages read the session level, so it is the level the groups give the person, not the stored one.
+      // The session level is the one the groups give the person, not the stored one.
       login_apply_effective_level( $link, $dbname, $actor_token );
     } else {
       error_log( "login: the database refused the sign-in for personID=$personID" );
