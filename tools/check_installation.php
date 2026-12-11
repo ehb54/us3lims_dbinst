@@ -136,6 +136,172 @@ function check_owner( $path )
   return $entry ? $entry[ 'name' ] : (string) $uid;
 }
 
+/*
+ * The program a cron line runs when its name matches $names (a regex), or ''.
+ * That is the command word itself, or the script php, sh or bash runs, through
+ * the wrappers crontabs use: "cd dir;", exec, command, time, cronic, nice,
+ * nohup, env, timeout, ionice, flock, sudo, su, runuser and VAR=value, with
+ * quotes dropped so sh -c '...' and su -c "..." are read through. A line that
+ * only names the file, such as test -f on it, runs none, and neither does php
+ * in a mode that doesn't run the script (-l, --syntax-check, -s, -w, -i, -v,
+ * -m, --rf and the like) or sh/bash -n. $system: /etc/crontab or
+ * /etc/cron.d, whose lines name the account after the schedule; otherwise the
+ * line is $account's own. $runs_as gets the account the program runs as
+ * (sudo -u, runuser -u and su change it). $commented: read a line commented
+ * out (any leading # marks, #lims-upgrade# among them) as the run it would be.
+ */
+function check_cron_program( $line, $names, $system, $account, &$runs_as = null, $commented = false )
+{
+  $runs_as = '';
+  $text = trim( (string) $line );
+  if ( $commented )
+    $text = trim( preg_replace( '/^(?:#lims-upgrade#|#\s*)+/', '', $text ) );
+  elseif ( strpos( $text, '#' ) === 0 )
+    return '';
+
+  // Five time fields or an @keyword, so prose in a comment is not a line
+  $one   = '(?:\*|\d+(?:-\d+)?|[a-z]{3}(?:-[a-z]{3})?)(?:\/\d+)?';
+  $field = "$one(?:,$one)*";
+  if ( !preg_match( "/^(@[a-z]+|(?:$field\\s+){4}$field)\\s+(.+)\$/i", $text, $m ) )
+    return '';
+  $command = $m[ 2 ];
+  $user    = $account;
+  if ( $system )
+  {
+    if ( !preg_match( '/^(\S+)\s+(.+)$/', $command, $m ) )
+      return '';
+    $user    = $m[ 1 ];
+    $command = $m[ 2 ];
+  }
+
+  $wrappers = array( 'exec', 'command', 'time', 'cronic', 'chronic', 'nice', 'nohup', 'env', 'timeout', 'ionice',
+                     'flock', 'sudo', 'su', 'runuser' );
+  // php options that don't run the script: lint, highlight, strip, the information modes
+  $no_run   = array( '-l', '--syntax-check', '-s', '--syntax-highlight', '--syntax-highlighting', '-w', '--strip',
+                     '-i', '--info', '-v', '--version', '-m', '--modules', '-h', '--help', '--rf', '--rc', '--re',
+                     '--rz', '--ri', '--ini' );
+  $command  = str_replace( array( '"', "'" ), ' ', $command );
+  // The account su, sudo -u or runuser -u switch to carries on into the rest
+  // of the line: with the quotes dropped, su -c "cd dir; php x" is read as
+  // su -c cd dir, then php x
+  $as = $user;
+  foreach ( preg_split( '/\s*(?:;|&&|\|\||\|)\s*/', $command ) as $simple )
+  {
+    $words = preg_split( '/\s+/', trim( $simple ), -1, PREG_SPLIT_NO_EMPTY );
+    $n     = count( $words );
+    $i     = 0;
+    while ( $i < $n )
+    {
+      $base = basename( $words[ $i ] );
+      if ( preg_match( '/^[A-Za-z_]\w*=/', $words[ $i ] ) )
+      {
+        $i++;
+        continue;
+      }
+      if ( !in_array( $base, $wrappers, true ) )
+        break;
+      $i++;
+      // Its options, with the value nice -n, ionice -c, timeout -s/-k and sudo/runuser -u take
+      while ( $i < $n && ( $words[ $i ][ 0 ] === '-' || preg_match( '/^[A-Za-z_]\w*=/', $words[ $i ] ) ) )
+      {
+        if ( $words[ $i ] === '-u' && $i + 1 < $n && in_array( $base, array( 'sudo', 'runuser' ), true ) )
+          $as = $words[ $i + 1 ];
+        $value = in_array( $words[ $i ], array( '-n', '-s', '-k', '-u', '-g', '-w', '-E', '-a' ), true )
+              || ( $words[ $i ] === '-c' && !in_array( $base, array( 'su', 'runuser' ), true ) );
+        $i += $value ? 2 : 1;
+      }
+      // The duration timeout takes, the lock file flock takes, the account su takes
+      if ( in_array( $base, array( 'timeout', 'flock', 'su' ), true ) && $i < $n
+           && ( $base !== 'timeout' || preg_match( '/^\d/', $words[ $i ] ) ) )
+      {
+        if ( $base === 'su' )
+          $as = $words[ $i ];
+        $i++;
+        while ( $base === 'su' && $i < $n && $words[ $i ][ 0 ] === '-' )
+          $i++;
+      }
+    }
+    if ( $i >= $n )
+      continue;
+
+    $base = basename( $words[ $i ] );
+    if ( !preg_match( $names, $base ) && preg_match( '/^(php[\d.]*|php-cli|sh|bash)$/', $base ) )
+    {
+      // Interpreter options; -d, -c and -z take a value. A mode that doesn't run
+      // the script (php -l, sh -n) means this command runs nothing.
+      $shell = $base === 'sh' || $base === 'bash';
+      $i++;
+      while ( $i < $n && $words[ $i ][ 0 ] === '-' )
+      {
+        if ( $shell ? preg_match( '/^-[a-z]*n/', $words[ $i ] ) : in_array( $words[ $i ], $no_run, true ) )
+          continue 2;
+        $i += in_array( $words[ $i ], array( '-d', '-c', '-z' ), true ) ? 2 : 1;
+      }
+      $base = $i < $n ? basename( $words[ $i ] ) : '';
+    }
+    if ( $base !== '' && preg_match( $names, $base ) )
+    {
+      $runs_as = $as;
+      return $base;
+    }
+  }
+  return '';
+}
+
+/*
+ * Where cron runs $script. /etc/crontab and /etc/cron.d name the account after
+ * the schedule; $account's own crontab runs as $account, and only root and
+ * $account can read it. A line counts when it runs $script (check_cron_program()),
+ * not when it only names it, as an inventory job's test -f does. Returns the
+ * places that run it as $account ('runs'), those that run it as another account
+ * ('others', "place as account"), those with only a commented-out run ('off'),
+ * and those that could not be read ('unread').
+ */
+function check_cron_lines( $script, $account )
+{
+  $found  = array( 'runs' => array(), 'others' => array(), 'off' => array(), 'unread' => array() );
+  $tables = array();
+  foreach ( array_merge( array( '/etc/crontab' ), glob( '/etc/cron.d/*' ) ?: array() ) as $file )
+  {
+    $text = is_file( $file ) ? @file_get_contents( $file ) : null;
+    if ( $text === false )
+      $found[ 'unread' ][] = $file;
+    elseif ( $text !== null )
+      $tables[ $file ] = array( true, $text );
+  }
+
+  $self = function_exists( 'posix_geteuid' ) ? posix_getpwuid( posix_geteuid() ) : false;
+  $self = $self ? $self[ 'name' ] : '';
+  $own  = "$account's crontab";
+  if ( $self === 'root' || $self === $account )
+  {
+    exec( 'crontab -l' . ( $self === 'root' ? ' -u ' . escapeshellarg( $account ) : '' ) . ' 2>&1', $out, $code );
+    if ( $code === 0 )
+      $tables[ $own ] = array( false, implode( "\n", $out ) );
+    elseif ( !preg_match( '/no crontab for/i', implode( "\n", $out ) ) )
+      $found[ 'unread' ][] = $own;
+  }
+  else
+    $found[ 'unread' ][] = $own;
+
+  $names = '/^' . preg_quote( $script, '/' ) . '$/';
+  foreach ( $tables as $where => $table )
+    foreach ( explode( "\n", $table[ 1 ] ) as $line )
+    {
+      if ( check_cron_program( $line, $names, $table[ 0 ], $account, $runs_as ) !== '' )
+      {
+        if ( $runs_as === $account )
+          $found[ 'runs' ][] = $where;
+        else
+          $found[ 'others' ][] = "$where as $runs_as";
+      }
+      elseif ( check_cron_program( $line, $names, $table[ 0 ], $account, $runs_as, true ) !== '' )
+        $found[ 'off' ][] = $where;
+    }
+
+  return array_map( function ( $places ) { return array_values( array_unique( $places ) ); }, $found );
+}
+
 /* Reject anything readable beyond its owner and group. */
 function check_secret_mode( $path, $label )
 {
@@ -883,11 +1049,11 @@ else
 
 /*
  * The metascheduler dispatch worker runs inside submitctl.php as us3. On disk:
- * its receipt spool and the independent heartbeat check. With --deep, as the
- * daemon's own database account from listen-config.php: the worker's
- * heartbeat, the gfac and instance dispatch tables (seeing an instance's
- * tables through the gfac connection also shows the one-server requirement
- * holds), and open urgent alert items.
+ * its receipt spool and the independent heartbeat check with its cron line.
+ * With --deep, as the daemon's own database account from listen-config.php:
+ * the worker's heartbeat while one is expected, the gfac and instance dispatch
+ * tables (seeing an instance's tables through the gfac connection also shows
+ * the one-server requirement holds), and open urgent alert items.
  */
 check_section( 'Dispatch service' );
 
@@ -911,12 +1077,85 @@ else
     : check_pass( 'no unreplayed dispatch receipts' );
 }
 
-is_file( "$us3_bin/dispatch_heartbeat_check.php" ) || is_file( "$us3_lims/bin/dispatch_heartbeat_check.php" )
-  ? check_pass( 'dispatch heartbeat check installed' )
+$heartbeat_check = '';
+foreach ( array( "$us3_bin/dispatch_heartbeat_check.php", "$us3_lims/bin/dispatch_heartbeat_check.php" ) as $candidate )
+  if ( $heartbeat_check === '' && is_file( $candidate ) )
+    $heartbeat_check = $candidate;
+
+$heartbeat_check !== ''
+  ? check_pass( 'dispatch heartbeat check installed', $heartbeat_check )
   : check_warn( 'dispatch heartbeat check installed', "dispatch_heartbeat_check.php is not under $us3_lims/bin" );
+
+/*
+ * The file alone checks nothing: cron runs it every five minutes as us3, from
+ * /etc/crontab (where us3lims-roles and uslims_upgrade.php add it) or from
+ * us3's own crontab. Without it nobody hears that the worker died while a pool
+ * is active.
+ */
+if ( $heartbeat_check !== '' )
+{
+  $cron = check_cron_lines( 'dispatch_heartbeat_check.php', 'us3' );
+  if ( $cron[ 'runs' ] )
+    check_pass( 'dispatch heartbeat check runs from cron', implode( ', ', $cron[ 'runs' ] ) );
+  else
+  {
+    if ( $cron[ 'others' ] )
+      $why = 'run from ' . implode( ', ', $cron[ 'others' ] ) . ', but it must run as us3';
+    elseif ( $cron[ 'off' ] )
+      $why = 'commented out in ' . implode( ', ', $cron[ 'off' ] )
+           . '; an upgrade comments out the LIMS cron lines, so re-enable it once the upgrade is done';
+    else
+      $why = "no line in /etc/crontab, /etc/cron.d or us3's crontab runs it; uslims_upgrade.php --apply adds it,"
+           . " as us3lims-roles' play does on a host it builds";
+    check_warn( 'dispatch heartbeat check runs from cron',
+                $why . ( $cron[ 'unread' ] ? ' (not read: ' . implode( ', ', $cron[ 'unread' ] ) . '; run as root to see them)' : '' ) );
+  }
+}
 
 if ( $deep )
 {
+  /*
+   * The worker records a heartbeat only while it does dispatch work: while a
+   * pool is active, or while a request accepted earlier is unfinished, during
+   * which it keeps etc/dispatch-worker.on under ~us3/lims. With neither it
+   * records none, and there is nothing to check. This is the rule of gridctl's
+   * dispatch_heartbeat_expected(), which the cron check uses, including its two
+   * minutes for the worker to notice an edited pool list. Unknown when the pool
+   * list or that directory can't be read: then the heartbeat is checked.
+   */
+  $active_pools = null;
+  if ( isset( $clusters ) && is_array( $clusters ) )
+  {
+    $active_pools = array();
+    foreach ( $clusters as $name => $details )
+      if ( is_array( $details ) && isset( $details[ 'clusters' ] ) && is_array( $details[ 'clusters' ] )
+           && ( !array_key_exists( 'active', $details ) || $details[ 'active' ] ) )
+        $active_pools[] = "'$name'";
+  }
+  clearstatcache();
+  $worker_marker = "$us3_lims/etc/dispatch-worker.on";
+  $marker_seen   = @stat( "$us3_lims/etc/." ) !== false;
+  $pool_edited   = $global_config !== '' && is_file( $global_config )
+                  ? max( 0, time() - (int) @filemtime( $global_config ) ) : null;
+  $pools_named = !$active_pools ? '' : ( count( $active_pools ) > 1
+                                         ? ' although pools ' . implode( ', ', $active_pools ) . ' are active'
+                                         : " although pool {$active_pools[0]} is active" );
+  $beat_expect = 'yes';  // or 'soon' or 'no'
+  $beat_why    = '';     // why one is expected, before the hint
+  $beat_unsure = '';     // why it is checked without knowing, after the hint
+  if ( $active_pools === null )
+    $beat_unsure = ' (checked: the cluster list in global_config.php could not be read)';
+  elseif ( !$marker_seen )
+    $beat_unsure = " (checked: $us3_lims/etc could not be read; run as us3 or root)";
+  elseif ( is_file( $worker_marker ) )
+    $beat_why = $pools_named !== '' ? $pools_named : " although $worker_marker shows the worker settling an accepted request";
+  elseif ( $active_pools && $pool_edited !== null && $pool_edited < 120 )
+    $beat_expect = 'soon';
+  elseif ( $active_pools )
+    $beat_why = $pools_named;
+  else
+    $beat_expect = 'no';
+
   $common_class = $global_config !== '' ? dirname( $global_config ) . '/class' : '';
   $probe = check_subprocess(
       "<?php\n"
@@ -954,10 +1193,19 @@ if ( $deep )
                     . ' lack them or are on another server; run uslims_upgrade.php' )
       : check_pass( 'instance dispatch tables on the gfac server' );
     $beat = $d[ 'heartbeat' ];
-    $beat[ 'ok' ]
-      ? check_pass( 'dispatch worker heartbeat', "{$beat['age']} s ago from {$beat['worker']}" )
-      : check_fail( 'dispatch worker heartbeat', $beat[ 'age' ] === null ? 'never recorded; is submitctl.php running under us3-listen?'
-                    : "last {$beat['age']} s ago; check submitctl.php under us3-listen" );
+    $last = $beat[ 'age' ] === null ? 'never recorded' : "last {$beat['age']} s ago";
+    if ( $beat[ 'ok' ] )
+      check_pass( 'dispatch worker heartbeat', "{$beat['age']} s ago from {$beat['worker']}" );
+    elseif ( $beat_expect === 'no' )
+      check_pass( 'dispatch worker heartbeat',
+                  "none expected: no pool is active and no request is unfinished, so the worker records none ($last)" );
+    elseif ( $beat_expect === 'soon' )
+      check_warn( 'dispatch worker heartbeat',
+                  "$last; global_config.php changed $pool_edited s ago and the worker starts on its next pass, so check again in two minutes" );
+    else
+      check_fail( 'dispatch worker heartbeat', $last . $beat_why
+                  . ( $beat[ 'age' ] === null ? '; is submitctl.php running under us3-listen?' : '; check submitctl.php under us3-listen' )
+                  . $beat_unsure );
     $urgent = array_map( function ( $a ) { return $a[ 'kind' ] . ( $a[ 'destination' ] ? " at {$a['destination']}" : '' )
                                                   . ( $a[ 'instanceDb' ] ? " ({$a['instanceDb']})" : '' ); }, $d[ 'urgent' ] );
     $urgent
