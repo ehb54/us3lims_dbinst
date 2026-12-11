@@ -43,9 +43,8 @@ function dispatch_intake_authorize( $link, $dbname )
 
   include_once __DIR__ . '/job_authority.php';
   $investigator = isset( $_SESSION['id'] ) ? (int) $_SESSION['id'] : null;
-  $experiment   = null;
   $rows = job_authority_call( $link, $dbname, 'job_submit_authorize', 'sii',
-                              array( report_authority_token(), $investigator, $experiment ) );
+                              array( report_authority_token(), $investigator, null ) );
   if ( ! $rows )
     return $unreadable;
   if ( (int) $rows[0]['status'] !== 0 )
