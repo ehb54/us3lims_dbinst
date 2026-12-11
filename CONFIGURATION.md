@@ -248,7 +248,8 @@ configuration it produces, the shim and its `$is_cli` marker, contract-version
 agreement between the base and each instance's loader, the credential file, the
 `$is_cli` marker in unmigrated instances, retired global keys, cluster entries
 still carrying keys `remote_exec` now rejects, whether every active cluster has
-an active status probe, and the circuit breaker directory.
+an active status probe, the circuit breaker directory, and the metascheduler's
+dispatch service.
 
 Useful options:
 
@@ -264,6 +265,16 @@ probed: an active entry needs a `queue`, and a remote entry also needs a
 `status_script` (the host's own entry, `localhost`, uses gridctl's script).
 `cluster_status.php` skips an entry missing either, and the web tier greys out a
 cluster with no status row.
+
+In "Dispatch service", `--deep` checks the dispatch worker's heartbeat only
+while the worker is expected to record one: while a metascheduler pool is active
+in `global_config.php`, or while `~us3/lims/etc/dispatch-worker.on` shows the
+worker is still settling a request accepted earlier. With neither, the check
+passes and says no heartbeat is expected. A pool list changed in the last two
+minutes gives a warning instead, since the worker notices it on its next pass.
+The section also looks for the cron line that runs `dispatch_heartbeat_check.php`
+as `us3`, in `/etc/crontab`, `/etc/cron.d` or `us3`'s own crontab, and warns
+when none does. Only root and `us3` can read `us3`'s crontab.
 
 Run it as the `us3` account for the CLI view, and once more as the web account
 where possible: the two see different file permissions, which is the difference
