@@ -139,10 +139,12 @@ function check_owner( $path )
 /*
  * The program a cron line runs when its name matches $names (a regex), or ''.
  * That is the command word itself, or the script php, sh or bash runs, through
- * the wrappers crontabs use: "cd dir;", cronic, nice, nohup, env, timeout,
- * ionice, flock, sudo, su, runuser and VAR=value, with quotes dropped so
- * sh -c '...' and su -c "..." are read through. A line that only names the
- * file, such as test -f on it, runs none. $system: /etc/crontab or
+ * the wrappers crontabs use: "cd dir;", exec, command, time, cronic, nice,
+ * nohup, env, timeout, ionice, flock, sudo, su, runuser and VAR=value, with
+ * quotes dropped so sh -c '...' and su -c "..." are read through. A line that
+ * only names the file, such as test -f on it, runs none, and neither does php
+ * in a mode that doesn't run the script (-l, --syntax-check, -s, -w, -i, -v,
+ * -m, --rf and the like) or sh/bash -n. $system: /etc/crontab or
  * /etc/cron.d, whose lines name the account after the schedule; otherwise the
  * line is $account's own. $runs_as gets the account the program runs as
  * (sudo -u, runuser -u and su change it). $commented: read a line commented
@@ -172,7 +174,12 @@ function check_cron_program( $line, $names, $system, $account, &$runs_as = null,
     $command = $m[ 2 ];
   }
 
-  $wrappers = array( 'cronic', 'chronic', 'nice', 'nohup', 'env', 'timeout', 'ionice', 'flock', 'sudo', 'su', 'runuser' );
+  $wrappers = array( 'exec', 'command', 'time', 'cronic', 'chronic', 'nice', 'nohup', 'env', 'timeout', 'ionice',
+                     'flock', 'sudo', 'su', 'runuser' );
+  // php options that don't run the script: lint, highlight, strip, the information modes
+  $no_run   = array( '-l', '--syntax-check', '-s', '--syntax-highlight', '--syntax-highlighting', '-w', '--strip',
+                     '-i', '--info', '-v', '--version', '-m', '--modules', '-h', '--help', '--rf', '--rc', '--re',
+                     '--rz', '--ri', '--ini' );
   $command  = str_replace( array( '"', "'" ), ' ', $command );
   // The account su, sudo -u or runuser -u switch to carries on into the rest
   // of the line: with the quotes dropped, su -c "cd dir; php x" is read as
@@ -199,7 +206,7 @@ function check_cron_program( $line, $names, $system, $account, &$runs_as = null,
       {
         if ( $words[ $i ] === '-u' && $i + 1 < $n && in_array( $base, array( 'sudo', 'runuser' ), true ) )
           $as = $words[ $i + 1 ];
-        $value = in_array( $words[ $i ], array( '-n', '-s', '-k', '-u', '-g', '-w', '-E' ), true )
+        $value = in_array( $words[ $i ], array( '-n', '-s', '-k', '-u', '-g', '-w', '-E', '-a' ), true )
               || ( $words[ $i ] === '-c' && !in_array( $base, array( 'su', 'runuser' ), true ) );
         $i += $value ? 2 : 1;
       }
@@ -220,10 +227,16 @@ function check_cron_program( $line, $names, $system, $account, &$runs_as = null,
     $base = basename( $words[ $i ] );
     if ( !preg_match( $names, $base ) && preg_match( '/^(php[\d.]*|php-cli|sh|bash)$/', $base ) )
     {
-      // Interpreter options; -d, -c and -z take a value
+      // Interpreter options; -d, -c and -z take a value. A mode that doesn't run
+      // the script (php -l, sh -n) means this command runs nothing.
+      $shell = $base === 'sh' || $base === 'bash';
       $i++;
       while ( $i < $n && $words[ $i ][ 0 ] === '-' )
+      {
+        if ( $shell ? preg_match( '/^-[a-z]*n/', $words[ $i ] ) : in_array( $words[ $i ], $no_run, true ) )
+          continue 2;
         $i += in_array( $words[ $i ], array( '-d', '-c', '-z' ), true ) ? 2 : 1;
+      }
       $base = $i < $n ? basename( $words[ $i ] ) : '';
     }
     if ( $base !== '' && preg_match( $names, $base ) )
