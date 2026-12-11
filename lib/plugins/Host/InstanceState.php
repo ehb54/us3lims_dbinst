@@ -212,6 +212,9 @@ final class InstanceState
   {
     $this->ensureDir();
     $lock = @fopen( $this->path( '.lock' ), 'c' );
+    // Whoever creates the lock, the CLI as us3 or a page as the web account, the other must be able to take it.
+    if ( $lock !== false )
+      @chmod( $this->path( '.lock' ), 0660 );
     if ( $lock === false || !flock( $lock, LOCK_EX ) )
       throw new \RuntimeException( "cannot lock {$this->dir}" );
     try
