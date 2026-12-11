@@ -980,9 +980,9 @@ $heartbeat_check !== ''
 
 /*
  * The file alone checks nothing: cron runs it every five minutes as us3, from
- * /etc/crontab on a host the roles built (the line uslims_upgrade.php prints
- * too) or from us3's own crontab. Without it nobody hears that the worker died
- * while a pool is active.
+ * /etc/crontab (where us3lims-roles and uslims_upgrade.php add it) or from
+ * us3's own crontab. Without it nobody hears that the worker died while a pool
+ * is active.
  */
 if ( $heartbeat_check !== '' )
 {
@@ -997,8 +997,8 @@ if ( $heartbeat_check !== '' )
       $why = 'commented out in ' . implode( ', ', $cron[ 'off' ] )
            . '; an upgrade comments out the LIMS cron lines, so re-enable it once the upgrade is done';
     else
-      $why = "no line in /etc/crontab, /etc/cron.d or us3's crontab runs it; add to /etc/crontab:"
-           . " */5 * * * * us3 /usr/bin/php $heartbeat_check >/dev/null 2>&1";
+      $why = "no line in /etc/crontab, /etc/cron.d or us3's crontab runs it; uslims_upgrade.php --apply adds it,"
+           . " as us3lims-roles' play does on a host it builds";
     check_warn( 'dispatch heartbeat check runs from cron',
                 $why . ( $cron[ 'unread' ] ? ' (not read: ' . implode( ', ', $cron[ 'unread' ] ) . '; run as root to see them)' : '' ) );
   }
