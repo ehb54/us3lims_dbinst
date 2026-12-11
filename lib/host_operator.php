@@ -28,13 +28,6 @@ function host_operator_session_guid( array $session )
        ? strtolower( $m[ 1 ] ) : '';
 }
 
-// Whether this session holds level 5 with no list set. Such a session is a host operator as in 4.2.
-function host_operator_unlisted( array $session, $list = false )
-{
-  $list = $list === false ? host_operator_list() : $list;
-  return (int) ( $session[ 'userlevel' ] ?? -1 ) === 5 && $list === null;
-}
-
 // Level 5, and on the list once a list exists
 function is_host_operator( array $session, $list = false )
 {
@@ -61,7 +54,7 @@ function host_operator_require( array $session )
 // A line for the page when level 5 is trusted only because no list is set
 function host_operator_notice( array $session )
 {
-  if ( !host_operator_unlisted( $session ) )
+  if ( (int) ( $session[ 'userlevel' ] ?? -1 ) !== 5 || host_operator_list() !== null )
     return '';
   return "<p class='message'>No host operator list is set. Every level 5 account on this instance is treated as a host operator."
        . " Set \$host_operators in global_config.php to name them.</p>\n";
