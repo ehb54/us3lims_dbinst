@@ -185,7 +185,7 @@ function el_status_message( $status, $what, $dependents = '' )
     return el_actor_token() === ''
          ? "Your sign-in cannot change labs. Sign out and sign in again, then retry.\n"
          : "Not authorized to $what this lab.\n";
-  if ( $status === 564 )
+  if ( $status === 566 )
     return "This lab cannot be deleted while it is in use (" .
            htmlspecialchars( $dependents, ENT_QUOTES, 'UTF-8' ) . ").\n";
   if ( $status === 505 )
