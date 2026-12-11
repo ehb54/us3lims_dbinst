@@ -274,7 +274,9 @@ passes and says no heartbeat is expected. A pool list changed in the last two
 minutes gives a warning instead, since the worker notices it on its next pass.
 The section also looks for the cron line that runs `dispatch_heartbeat_check.php`
 as `us3`, in `/etc/crontab`, `/etc/cron.d` or `us3`'s own crontab, and warns
-when none does. Only root and `us3` can read `us3`'s crontab. Nobody adds the
+when none does. A line counts when it runs the script, by php or directly,
+through `cd dir;`, `cronic`, `flock`, `sudo -u us3`, `su - us3 -c` and the like;
+one that only names it, such as an inventory job's `test -f`, doesn't. Only root and `us3` can read `us3`'s crontab. Nobody adds the
 line by hand: `uslims_upgrade.php --apply` adds a missing one, as the
 us3lims-roles play does on a host it builds.
 

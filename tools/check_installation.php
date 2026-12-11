@@ -137,12 +137,112 @@ function check_owner( $path )
 }
 
 /*
+ * The program a cron line runs when its name matches $names (a regex), or ''.
+ * That is the command word itself, or the script php, sh or bash runs, through
+ * the wrappers crontabs use: "cd dir;", cronic, nice, nohup, env, timeout,
+ * ionice, flock, sudo, su, runuser and VAR=value, with quotes dropped so
+ * sh -c '...' and su -c "..." are read through. A line that only names the
+ * file, such as test -f on it, runs none. $system: /etc/crontab or
+ * /etc/cron.d, whose lines name the account after the schedule; otherwise the
+ * line is $account's own. $runs_as gets the account the program runs as
+ * (sudo -u, runuser -u and su change it). $commented: read a line commented
+ * out (any leading # marks, #lims-upgrade# among them) as the run it would be.
+ */
+function check_cron_program( $line, $names, $system, $account, &$runs_as = null, $commented = false )
+{
+  $runs_as = '';
+  $text = trim( (string) $line );
+  if ( $commented )
+    $text = trim( preg_replace( '/^(?:#lims-upgrade#|#\s*)+/', '', $text ) );
+  elseif ( strpos( $text, '#' ) === 0 )
+    return '';
+
+  // Five time fields or an @keyword, so prose in a comment is not a line
+  $one   = '(?:\*|\d+(?:-\d+)?|[a-z]{3}(?:-[a-z]{3})?)(?:\/\d+)?';
+  $field = "$one(?:,$one)*";
+  if ( !preg_match( "/^(@[a-z]+|(?:$field\\s+){4}$field)\\s+(.+)\$/i", $text, $m ) )
+    return '';
+  $command = $m[ 2 ];
+  $user    = $account;
+  if ( $system )
+  {
+    if ( !preg_match( '/^(\S+)\s+(.+)$/', $command, $m ) )
+      return '';
+    $user    = $m[ 1 ];
+    $command = $m[ 2 ];
+  }
+
+  $wrappers = array( 'cronic', 'chronic', 'nice', 'nohup', 'env', 'timeout', 'ionice', 'flock', 'sudo', 'su', 'runuser' );
+  $command  = str_replace( array( '"', "'" ), ' ', $command );
+  // The account su, sudo -u or runuser -u switch to carries on into the rest
+  // of the line: with the quotes dropped, su -c "cd dir; php x" is read as
+  // su -c cd dir, then php x
+  $as = $user;
+  foreach ( preg_split( '/\s*(?:;|&&|\|\||\|)\s*/', $command ) as $simple )
+  {
+    $words = preg_split( '/\s+/', trim( $simple ), -1, PREG_SPLIT_NO_EMPTY );
+    $n     = count( $words );
+    $i     = 0;
+    while ( $i < $n )
+    {
+      $base = basename( $words[ $i ] );
+      if ( preg_match( '/^[A-Za-z_]\w*=/', $words[ $i ] ) )
+      {
+        $i++;
+        continue;
+      }
+      if ( !in_array( $base, $wrappers, true ) )
+        break;
+      $i++;
+      // Its options, with the value nice -n, ionice -c, timeout -s/-k and sudo/runuser -u take
+      while ( $i < $n && ( $words[ $i ][ 0 ] === '-' || preg_match( '/^[A-Za-z_]\w*=/', $words[ $i ] ) ) )
+      {
+        if ( $words[ $i ] === '-u' && $i + 1 < $n && in_array( $base, array( 'sudo', 'runuser' ), true ) )
+          $as = $words[ $i + 1 ];
+        $value = in_array( $words[ $i ], array( '-n', '-s', '-k', '-u', '-g', '-w', '-E' ), true )
+              || ( $words[ $i ] === '-c' && !in_array( $base, array( 'su', 'runuser' ), true ) );
+        $i += $value ? 2 : 1;
+      }
+      // The duration timeout takes, the lock file flock takes, the account su takes
+      if ( in_array( $base, array( 'timeout', 'flock', 'su' ), true ) && $i < $n
+           && ( $base !== 'timeout' || preg_match( '/^\d/', $words[ $i ] ) ) )
+      {
+        if ( $base === 'su' )
+          $as = $words[ $i ];
+        $i++;
+        while ( $base === 'su' && $i < $n && $words[ $i ][ 0 ] === '-' )
+          $i++;
+      }
+    }
+    if ( $i >= $n )
+      continue;
+
+    $base = basename( $words[ $i ] );
+    if ( !preg_match( $names, $base ) && preg_match( '/^(php[\d.]*|php-cli|sh|bash)$/', $base ) )
+    {
+      // Interpreter options; -d, -c and -z take a value
+      $i++;
+      while ( $i < $n && $words[ $i ][ 0 ] === '-' )
+        $i += in_array( $words[ $i ], array( '-d', '-c', '-z' ), true ) ? 2 : 1;
+      $base = $i < $n ? basename( $words[ $i ] ) : '';
+    }
+    if ( $base !== '' && preg_match( $names, $base ) )
+    {
+      $runs_as = $as;
+      return $base;
+    }
+  }
+  return '';
+}
+
+/*
  * Where cron runs $script. /etc/crontab and /etc/cron.d name the account after
  * the schedule; $account's own crontab runs as $account, and only root and
- * $account can read it. Returns the places that run it as $account ('runs'),
- * those that run it as another account ('others', "place as account"), those
- * with only a commented-out line ('off'), and those that could not be read
- * ('unread').
+ * $account can read it. A line counts when it runs $script (check_cron_program()),
+ * not when it only names it, as an inventory job's test -f does. Returns the
+ * places that run it as $account ('runs'), those that run it as another account
+ * ('others', "place as account"), those with only a commented-out run ('off'),
+ * and those that could not be read ('unread').
  */
 function check_cron_lines( $script, $account )
 {
@@ -171,24 +271,19 @@ function check_cron_lines( $script, $account )
   else
     $found[ 'unread' ][] = $own;
 
+  $names = '/^' . preg_quote( $script, '/' ) . '$/';
   foreach ( $tables as $where => $table )
     foreach ( explode( "\n", $table[ 1 ] ) as $line )
     {
-      if ( strpos( $line, $script ) === false )
-        continue;
-      if ( preg_match( '/^\s*#/', $line ) )
+      if ( check_cron_program( $line, $names, $table[ 0 ], $account, $runs_as ) !== '' )
       {
-        $found[ 'off' ][] = $where;
-        continue;
+        if ( $runs_as === $account )
+          $found[ 'runs' ][] = $where;
+        else
+          $found[ 'others' ][] = "$where as $runs_as";
       }
-      // A system line: five time fields or one @keyword, then the account
-      $fields = preg_split( '/\s+/', trim( $line ) );
-      $runs_as = !$table[ 0 ] ? $account
-               : ( $fields[ 0 ][ 0 ] === '@' ? $fields[ 1 ] : ( isset( $fields[ 5 ] ) ? $fields[ 5 ] : '' ) );
-      if ( $runs_as === $account )
-        $found[ 'runs' ][] = $where;
-      else
-        $found[ 'others' ][] = "$where as $runs_as";
+      elseif ( check_cron_program( $line, $names, $table[ 0 ], $account, $runs_as, true ) !== '' )
+        $found[ 'off' ][] = $where;
     }
 
   return array_map( function ( $places ) { return array_values( array_unique( $places ) ); }, $found );
