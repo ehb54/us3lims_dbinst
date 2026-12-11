@@ -467,6 +467,16 @@ class cluster_info
    }
 }
 
+// The cluster lists and checks below and in the pages read $_SESSION['clusterAuth'];
+// bring it up to date with the people row first, so a change on Edit Users needs
+// no new login. Most callers include db.php before this file; for the few that
+// don't (show_clusters.php), open it here instead of at "Reset default db" below,
+// which then reuses this $link.
+include_once __DIR__ . '/cluster_auth.php';
+if ( PHP_SAPI !== 'cli' && isset( $_SESSION[ 'loginID' ] ) && ! ( ( $link ?? null ) instanceof mysqli ) )
+  include "db.php";
+refresh_session_cluster_auth( $link ?? null );
+
 if ( !isset( $clusters ) || !is_array( $clusters ) || count( $clusters ) == 0 ) {
     // Normalize to an empty array: the health loop below counts and indexes
     // $clusters, which is a TypeError on PHP 8 when it is unset or not an array.
