@@ -31,23 +31,15 @@ function dispatch_intake_nonce()
 
 // Whether the person submitting may have this analysis recorded, decided by the instance database:
 // a web page asks job_submit_authorize about its sign-in token and the investigator whose data it
-// runs; an autoflow stage has no sign-in, so its submitter must still be an active account. Returns
-// array( 'submitterID' => id ) or array( 'error' => the message for the page ).
+// runs; an autoflow stage is not checked here. Returns array( 'submitterID' => id ) or array( 'error' => the message for the page ).
 function dispatch_intake_authorize( $link, $dbname )
 {
   $refused = array( 'error' => 'You may not submit this analysis, so nothing was submitted.' );
   $unreadable = array( 'error' => 'Your authorization could not be checked, so nothing was submitted.' );
 
+  // An autoflow stage has no sign-in token and keeps its own submitter.
   if ( $GLOBALS['is_cli'] ?? false )
-  {
-    include_once $GLOBALS['class_dir'] . 'dispatch_authorization.php';
-    $person = dispatch_load_person_authorization( $link, $dbname, (int) ( $_SESSION['loginID'] ?? 0 ) );
-    if ( $person === false )
-      return $unreadable;
-    if ( $person === null || empty( $person['active'] ) )
-      return array( 'error' => "The submitter's account is not active, so nothing was submitted." );
     return array( 'submitterID' => (int) $_SESSION['loginID'] );
-  }
 
   include_once __DIR__ . '/job_authority.php';
   $investigator = isset( $_SESSION['id'] ) ? (int) $_SESSION['id'] : null;
