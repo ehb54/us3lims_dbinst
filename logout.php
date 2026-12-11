@@ -15,6 +15,8 @@ if ( !empty( $_SESSION['actor_token'] ) ) {
     if ( $stmt ) {
       $stmt->bind_param( 's', $_SESSION['actor_token'] );
       $stmt->execute();
+      $res = $stmt->get_result();
+      if ( $res ) $res->close();
       while ( $stmt->more_results() ) { $stmt->next_result(); }
       $stmt->close();
     }
