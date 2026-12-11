@@ -99,7 +99,17 @@ function us3_dbinst_config_overlay_optional_types()
     // The account the web pages connect as, when it differs from dbusername/dbpasswd. Those stay the
     // instance owner's, which the upgrade and provisioning tools read from this file. Both or neither.
     'web_dbusername' => 'string',
-    'web_dbpasswd'   => 'string'
+    'web_dbpasswd'   => 'string',
+    // The session token issuer's account and the save executable's; their passwords are never logged or shown.
+    'lims_token_issuer_user'     => 'string',
+    'lims_token_issuer_password' => 'string',
+    'lims_token_issuer_host'     => 'string',
+    'lims_token_issuer_port'     => 'integer',
+    'token_save_user'            => 'string',
+    'token_save_password'        => 'string',
+    // The save executable and its configuration file, which the session-token plugin runs
+    'lims_token_helper'          => 'string',
+    'lims_token_helper_config'   => 'string'
   );
 }
 
@@ -232,7 +242,11 @@ function us3_dbinst_config_validate_values( $values, $required_types,
     if ( !isset( $allowed[ $key ] ) )
       us3_dbinst_config_fail( "$source has unknown key '$key'" );
 
-    us3_dbinst_config_assert_type( $key, $value, $allowed[ $key ], $source );
+    // A secret's value is replaced before the check so a stack trace never carries it.
+    $shown = in_array( $key, array( 'dbpasswd', 'web_dbpasswd', 'secure_pw', 'lims_token_issuer_password', 'token_save_password' ), true )
+           ? ( is_string( $value ) ? ( $value === '' ? '' : 'x' ) : null )
+           : $value;
+    us3_dbinst_config_assert_type( $key, $shown, $allowed[ $key ], $source );
   }
 
   foreach ( $required_types as $key => $type )
@@ -378,6 +392,10 @@ function us3_dbinst_config_validate_overlay( $overlay, $instance )
 
   if ( array_key_exists( 'web_dbusername', $overlay[ 'values' ] ) !== array_key_exists( 'web_dbpasswd', $overlay[ 'values' ] ) )
     us3_dbinst_config_fail( 'overlay web_dbusername and web_dbpasswd go together' );
+
+  foreach ( array( array( 'lims_token_issuer_user', 'lims_token_issuer_password' ), array( 'token_save_user', 'token_save_password' ) ) as $pair )
+    if ( array_key_exists( $pair[ 0 ], $overlay[ 'values' ] ) !== array_key_exists( $pair[ 1 ], $overlay[ 'values' ] ) )
+      us3_dbinst_config_fail( "overlay {$pair[ 0 ]} and {$pair[ 1 ]} go together" );
 
   return $overlay[ 'values' ];
 }
