@@ -148,6 +148,7 @@ function do_delete()
 
 function delete_single_job( $gfacID, $cluster, array &$failed_clusters )
 {
+  global $link, $dbname;
   global $global_cluster_details;
   global $globaldbhost, $globaldbuser, $globaldbpasswd, $globaldbname;
 
@@ -173,20 +174,19 @@ function delete_single_job( $gfacID, $cluster, array &$failed_clusters )
   mysqli_stmt_close( $stmt );
   if ( $row = mysqli_fetch_assoc( $result ) )
   {
-  // The instance database decides, and records, who may cancel this job. A job of another instance is never cancelled here.
-  global $link, $dbname;
-  if ( $row[ 'us3_db' ] !== $dbname )
-  {
-    mysqli_close( $gLink );
-    return;
-  }
-  // A job row without its request id (an older gfac table) keeps the list's scope as the only check
-  if ( $row[ 'requestID' ] !== null
-       && ! job_cancel_decision( $link, $dbname, (int) $row[ 'requestID' ], null, true )[ 'allowed' ] )
-  {
-    mysqli_close( $gLink );
-    return;
-  }
+    // The instance database decides, and records, who may cancel this job. A job of another instance is never cancelled here.
+    if ( $row[ 'us3_db' ] !== $dbname )
+    {
+      mysqli_close( $gLink );
+      return;
+    }
+    // A job row without its request id (an older gfac table) keeps the list's scope as the only check
+    if ( $row[ 'requestID' ] !== null
+         && ! job_cancel_decision( $link, $dbname, (int) $row[ 'requestID' ], null, true )[ 'allowed' ] )
+    {
+      mysqli_close( $gLink );
+      return;
+    }
 
   if ( in_array( $cluster, $failed_clusters, true ) )
   {
