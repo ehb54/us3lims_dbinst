@@ -694,6 +694,13 @@ function do_update($link)
       return;
     }
 
+    // Saving your own record: the session's cluster authorizations follow at
+    // once, as profile.php does for name and email.
+    if ( isset( $_SESSION['loginID'] ) && intval( $_SESSION['loginID'] ) === $personID ) {
+      include_once __DIR__ . '/lib/cluster_auth.php';
+      refresh_session_cluster_auth( $link );
+    }
+
     if ( $enable_PAM ) {
       if ( $last_userNamePAM != $userNamePAM ) {
         $msg_old = !empty( $last_userNamePAM ) ? grant_integrity( $last_userNamePAM, false, 0 ) : '';
