@@ -9,8 +9,9 @@ root. Base LIMS runs unchanged with no packages installed.
 request core checks, in order:
 
 1. GET or POST (405 otherwise).
-2. A signed-in session for this instance with user level 1 or more (401). The
-   sidebar applies the same rule before it lists any plugin.
+2. A signed-in session for this instance (401), at any user level, account
+   administrators included. The sidebar applies the same rule before it lists
+   any plugin, and each plugin checks the levels it serves.
 3. The plugin is recorded for this instance, its manifest is valid, the
    administrator enabled it, and the instance license covers it (404 otherwise,
    with the reason in the server log).

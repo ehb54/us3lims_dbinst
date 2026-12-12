@@ -53,13 +53,15 @@ final class Dispatcher
     $this->registry = $registry;
   }
 
-  /** The session rule the menu and direct requests share: signed in to this instance, user level 1 or more. */
+  /** The session rule the menu and direct requests share: signed in to this instance with any user level; plugins check their own. */
   public static function sessionAllows( array $session, string $instance ): bool
   {
-    $positive = function ( $v ) {
-      return ( is_int( $v ) || ( is_string( $v ) && ctype_digit( $v ) ) ) && (int) $v > 0;
+    $whole = function ( $v ) {
+      return is_int( $v ) || ( is_string( $v ) && ctype_digit( $v ) );
     };
-    return $positive( $session['loginID'] ?? null ) && $positive( $session['userlevel'] ?? null )
+    $loginId = $session['loginID'] ?? null;
+    $level   = $session['userlevel'] ?? null;
+    return $whole( $loginId ) && (int) $loginId > 0 && $whole( $level ) && (int) $level >= 0
         && ( $session['instance'] ?? null ) === $instance;
   }
 
