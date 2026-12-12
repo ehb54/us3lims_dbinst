@@ -471,11 +471,12 @@ class cluster_info
 // bring it up to date with the people row first, so a change on Edit Users needs
 // no new login. Most callers include db.php before this file; for the few that
 // don't (show_clusters.php), open it here instead of at "Reset default db" below,
-// which then reuses this $link.
+// which then reuses this $link. When the row can't be read, the session keeps
+// its old list for display, and cluster_auth_unavailable() stops a submission.
 include_once __DIR__ . '/cluster_auth.php';
 if ( PHP_SAPI !== 'cli' && isset( $_SESSION[ 'loginID' ] ) && ! ( ( $link ?? null ) instanceof mysqli ) )
   include "db.php";
-refresh_session_cluster_auth( $link ?? null );
+$GLOBALS[ 'cluster_auth_refresh_failed' ] = ( refresh_session_cluster_auth( $link ?? null ) === false );
 
 if ( !isset( $clusters ) || !is_array( $clusters ) || count( $clusters ) == 0 ) {
     // Normalize to an empty array: the health loop below counts and indexes
@@ -613,6 +614,30 @@ function cluster_is_authorized( $shortname )
           && in_array( $shortname, $_SESSION[ 'clusterAuth' ] );
 }
 
+// Must a submission to $shortname stop because this request could not read the
+// account's current cluster authorizations (lib/cluster_auth.php)? The list in
+// the session is then the one from an earlier page and may name a cluster that
+// has since been removed. The host's own 'localhost' node needs no
+// authorization (cluster_is_authorized()), and on the command line the
+// session's list is the one gridctl's submitone.php just read from the row, so
+// neither stops here.
+function cluster_auth_unavailable( $shortname )
+{
+   global $global_cluster_details;
+
+   if ( empty( $GLOBALS[ 'cluster_auth_refresh_failed' ] ) )
+     return false;
+
+   return ! remote_exec::localhost_flag( $global_cluster_details[ $shortname ][ 'localhost' ] ?? false );
+}
+
+// The message for cluster_auth_unavailable(), as HTML.
+function cluster_auth_unavailable_message()
+{
+   return "<b>This account's cluster authorizations could not be read just now, so nothing was submitted.</b><br/>"
+        . "Please try again in a moment. If this keeps happening, let your administrator know.";
+}
+
 // Is $shortname a metascheduler pool that is switched off and that this account may use?
 function cluster_is_disabled_pool( $shortname )
 {
@@ -631,6 +656,21 @@ function cluster_is_disabled_pool( $shortname )
 // pages that submit call this straight after reading $_POST['cluster'].
 function require_authorized_cluster( $shortname )
 {
+   if ( cluster_auth_unavailable( $shortname ) )
+   {
+     error_log( "lib/utility.php: session for "
+                . ( $_SESSION[ 'email' ] ?? 'unknown' )
+                . " chose cluster '" . (string) $shortname . "'; not saved: the account's cluster authorizations could not be read" );
+     include 'header.php';
+     echo "<div id='content'>\n"
+        . "<h3>Cluster not available</h3>\n"
+        . "<p class='red'>" . cluster_auth_unavailable_message() . "</p>\n"
+        . "</div>\n";
+     global $common_dir;
+     include $common_dir . 'footer.php';
+     exit();
+   }
+
    if ( cluster_is_authorized( $shortname ) )
      return;
 

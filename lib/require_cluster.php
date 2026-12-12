@@ -46,6 +46,41 @@ if ( ! isset( $_SESSION['cluster'] ) )
   $submit_stopped = true;
 }
 
+// The previous page checked the cluster (require_authorized_cluster()) when it
+// saved it, but the account's authorizations are read again on every page
+// (lib/cluster_auth.php): check the saved cluster against the current ones, so
+// one removed on Edit Users in between doesn't still take this job, and stop if
+// they couldn't be read. A disabled pool is left to its own message below.
+if ( ! $submit_stopped )
+{
+  $require_cluster_checked = (string) ( $_SESSION['cluster']['shortname'] ?? '' );
+  // The queue pages save alamo-to-alamo as 'alamo-local' after checking 'alamo'.
+  if ( $require_cluster_checked === 'alamo-local'
+       && preg_match( '/alamo/', $_SESSION['gwhostid'] ?? 'uslims3' ) )
+    $require_cluster_checked = 'alamo';
+
+  if ( cluster_auth_unavailable( $require_cluster_checked ) )
+  {
+    error_log( 'lib/require_cluster.php: ' . ( $_SESSION['email'] ?? 'unknown' ) . " $submit_method submission to '"
+               . $require_cluster_checked . "' stopped: cluster authorizations could not be read" );
+    $submit_stop_msg = cluster_auth_unavailable_message();
+    include __DIR__ . '/submit_stop.php';
+    $submit_stopped = true;
+  }
+  elseif ( ! cluster_is_authorized( $require_cluster_checked )
+           && ! cluster_is_disabled_pool( $require_cluster_checked ) )
+  {
+    error_log( 'lib/require_cluster.php: ' . ( $_SESSION['email'] ?? 'unknown' ) . " $submit_method submission to '"
+               . $require_cluster_checked . "' stopped: the cluster is no longer authorized for this account" );
+    $submit_stop_msg = "<b>The cluster '" . htmlspecialchars( $require_cluster_checked, ENT_QUOTES )
+                     . "' is no longer available to this account, so nothing was submitted.</b><br/>"
+                     . "Choose a different cluster and submit again, or contact your site administrator"
+                     . " if this one should be authorized for you.";
+    include __DIR__ . '/submit_stop.php';
+    $submit_stopped = true;
+  }
+}
+
 // A posted cluster may be a metascheduler pool (its $cluster_details row
 // carries a 'clusters' list rather than a real sshport/workdir/queue). A pool is
 // not resolved here: the page records the analysis for the dispatch queue
