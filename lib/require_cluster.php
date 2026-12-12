@@ -53,11 +53,11 @@ if ( ! isset( $_SESSION['cluster'] ) )
 // they couldn't be read. A disabled pool is left to its own message below.
 if ( ! $submit_stopped )
 {
-  $require_cluster_checked = (string) ( $_SESSION['cluster']['shortname'] ?? '' );
-  // The queue pages save alamo-to-alamo as 'alamo-local' after checking 'alamo'.
-  if ( $require_cluster_checked === 'alamo-local'
-       && preg_match( '/alamo/', $_SESSION['gwhostid'] ?? 'uslims3' ) )
-    $require_cluster_checked = 'alamo';
+  // The name the queue page checked, which it saves next to the one the job
+  // runs on: alamo-to-alamo checks 'alamo' and runs on 'alamo-local'. A
+  // selection saved before the queue pages kept it has only the one name.
+  $require_cluster_checked = (string) ( $_SESSION['cluster']['authorizedShortname']
+                                        ?? $_SESSION['cluster']['shortname'] ?? '' );
 
   if ( cluster_auth_unavailable( $require_cluster_checked ) )
   {
