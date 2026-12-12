@@ -31,17 +31,34 @@
   background-color : #f6f8f7;
 }
 
+/* Job status as a solid pill that stands out while scanning the queue.
+   White text on every fill is at least 5.3:1 (WCAG SC 1.4.3), and every fill
+   is at least 3:1 against the white page and the #e8f0ee row headers
+   (SC 1.4.11). Running is green, queued blue, failed, aborted or canceled
+   red, and completed or any other state grey. */
 #content .queue-status {
   display: inline-block;
+  min-width: 7em;       /* fits "completed", so every pill is the same width */
+  box-sizing: border-box;
   border-radius: 4px;
-  padding: .1em .5em;
-  background: #edf0ef;
-  color: #243c36;
+  padding: .15em .6em;
+  background: #5a6672;
+  color: #fff;
   font-weight: bold;
+  text-align: center;
 }
-#content .queue-status.running { background: #daf0e4; color: #205c3a; }
-#content .queue-status.queued { background: #e3ebf7; color: #304e7a; }
-#content .queue-status.canceled, #content .queue-status.failed { background: #f9e3df; color: #80372f; }
+#content .queue-status.running { background: #1d7a46; }
+#content .queue-status.queued { background: #2b5ea7; }
+#content .queue-status:is(.failed, .aborted, .canceled) { background: #b42318; }
+
+/* In a job record the pill is centred in its Status cell. */
+#content tbody.queue_job td.status_cell { text-align: center; }
+
+/* A stripe in the same colour down the left edge of each job record. */
+#content tbody.queue_job > tr > th:first-child { border-left: 6px solid #5a6672; }
+#content tbody.queue_job.running > tr > th:first-child { border-left-color: #1d7a46; }
+#content tbody.queue_job.queued > tr > th:first-child { border-left-color: #2b5ea7; }
+#content tbody.queue_job:is(.failed, .aborted, .canceled) > tr > th:first-child { border-left-color: #b42318; }
 #content .queue_content td { overflow-wrap: anywhere; }
 .queue-sort { margin: .5em 0 1em; }
 .queue-sort select { margin-left: .4em; }
