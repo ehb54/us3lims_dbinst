@@ -59,17 +59,17 @@ if ( $route->status !== 200 )
 {
   plugin_error_page( $route->status, $route->reason, $requested_plugin, $route->allow !== '' ? $route->allow : 'GET' );
 }
-else if ( $route->stylesheet !== '' )
+else if ( $route->asset !== '' )
 {
-  // A stylesheet the manifest declares, served same-origin so the site's style-src 'self' allows it.
-  if ( is_link( $route->stylesheet ) || !is_file( $route->stylesheet ) )
+  // A stylesheet or script the manifest declares, served same-origin so the site's style-src and script-src 'self' allow it.
+  if ( is_link( $route->asset ) || !is_file( $route->asset ) )
   {
-    plugin_error_page( 404, 'stylesheet missing or a link: ' . $route->stylesheet, $route->plugin->id );
+    plugin_error_page( 404, 'asset missing or a link: ' . $route->asset, $route->plugin->id );
   }
   else
   {
     // Revalidated on every use, so logout, disablement or expiry take effect at once.
-    $etag = '"' . sha1_file( $route->stylesheet ) . '"';
+    $etag = '"' . sha1_file( $route->asset ) . '"';
     header( 'Cache-Control: private, no-cache' );
     header( 'ETag: ' . $etag );
     header( 'X-Content-Type-Options: nosniff' );
@@ -81,9 +81,9 @@ else if ( $route->stylesheet !== '' )
       http_response_code( 304 );
       exit();
     }
-    header( 'Content-Type: text/css; charset=utf-8' );
-    header( 'Content-Length: ' . filesize( $route->stylesheet ) );
-    readfile( $route->stylesheet );
+    header( 'Content-Type: ' . $route->assetType );
+    header( 'Content-Length: ' . filesize( $route->asset ) );
+    readfile( $route->asset );
     exit();
   }
 }
@@ -145,10 +145,13 @@ else
   {
     $page = $context->page();
     $page_title = htmlspecialchars( $page['title'], ENT_QUOTES );
-    // header.php links each comma-separated entry of $css.
+    // header.php links each comma-separated entry of $css and loads each of $js.
     $plugin_stylesheets = Dispatcher::stylesheetUrls( $route->plugin );
     if ( count( $plugin_stylesheets ) > 0 )
       $css = implode( ',', $plugin_stylesheets );
+    $plugin_scripts = Dispatcher::scriptUrls( $route->plugin );
+    if ( count( $plugin_scripts ) > 0 )
+      $js = implode( ',', $plugin_scripts );
     $plugin_page_html = "<div id='content'>\n" . $page['html'] . "\n</div>\n";
   }
 }

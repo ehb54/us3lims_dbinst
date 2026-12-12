@@ -29,6 +29,8 @@ final class Manifest
   public $methods;
   /** @var string[] stylesheets (package-relative paths) core serves and links on the plugin's pages */
   public $stylesheets = array();
+  /** @var string[] scripts (package-relative paths) core serves and loads on the plugin's pages */
+  public $scripts = array();
 
   public static function isPluginId( string $id ): bool
   {
@@ -39,6 +41,12 @@ final class Manifest
   public static function isStylesheetPath( string $path ): bool
   {
     return (bool) preg_match( '#^[a-z0-9_-]+(/[a-z0-9_-]+)*(\.[a-z0-9_-]+)*\.css$#D', $path );
+  }
+
+  /** A package-relative script path: lowercase segments, no "." or ".." segment, ending in .js. */
+  public static function isScriptPath( string $path ): bool
+  {
+    return (bool) preg_match( '#^[a-z0-9_-]+(/[a-z0-9_-]+)*(\.[a-z0-9_-]+)*\.js$#D', $path );
   }
 
   public static function isActionName( string $name ): bool
@@ -140,6 +148,18 @@ final class Manifest
       if ( !is_file( $dir . '/' . $path ) )
         throw new ManifestException( "stylesheet $path is missing" );
       $m->stylesheets[] = $path;
+    }
+
+    $scripts = $lims['scripts'] ?? array();
+    if ( !is_array( $scripts ) )
+      throw new ManifestException( 'scripts must be a list' );
+    foreach ( $scripts as $path )
+    {
+      if ( !is_string( $path ) || !self::isScriptPath( $path ) )
+        throw new ManifestException( 'invalid script path' );
+      if ( !is_file( $dir . '/' . $path ) )
+        throw new ManifestException( "script $path is missing" );
+      $m->scripts[] = $path;
     }
 
     if ( !is_file( $dir . '/vendor/autoload.php' ) )

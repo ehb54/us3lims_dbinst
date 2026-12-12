@@ -18,8 +18,10 @@ final class Route
   public $handlerClass = '';
   /** @var array */
   public $query = array();
-  /** @var string absolute path of a declared stylesheet to serve instead of running a handler */
-  public $stylesheet = '';
+  /** @var string absolute path of a declared stylesheet or script to serve instead of running a handler */
+  public $asset = '';
+  /** @var string the asset's Content-Type */
+  public $assetType = '';
   /** @var string the action's method, GET or POST */
   public $method = 'GET';
   /** @var array a POST action's form fields, without csrf_token and operationID */
@@ -68,7 +70,7 @@ final class Dispatcher
     if ( $method !== 'GET' && $method !== 'POST' )
       return self::refuseMethod( 'GET, POST', "method $method not allowed" );
     if ( $method === 'POST' && array_key_exists( 'asset', $get ) )
-      return self::refuseMethod( 'GET', 'stylesheets accept GET only' );
+      return self::refuseMethod( 'GET', 'assets accept GET only' );
 
     $instance = $this->registry->config()->instance;
     if ( !self::sessionAllows( $session, $instance ) )
@@ -81,7 +83,7 @@ final class Dispatcher
       return new Route( 404, 'malformed plugin name' );
     if ( $asset === null && !( is_string( $action ) && Manifest::isActionName( $action ) ) )
       return new Route( 404, 'malformed action name' );
-    if ( $asset !== null && !( is_string( $asset ) && Manifest::isStylesheetPath( $asset ) ) )
+    if ( $asset !== null && !( is_string( $asset ) && ( Manifest::isStylesheetPath( $asset ) || Manifest::isScriptPath( $asset ) ) ) )
       return new Route( 404, 'malformed asset path' );
 
     $plugins = $this->registry->plugins();
@@ -92,12 +94,14 @@ final class Dispatcher
       return new Route( 404, "plugin $id unavailable: {$plugin->reason}" );
     if ( $asset !== null )
     {
-      // Only stylesheets the installed manifest declares; the path is never built from other input.
-      if ( !in_array( $asset, $plugin->manifest->stylesheets, true ) )
-        return new Route( 404, "plugin $id declares no stylesheet $asset" );
+      // Only assets the installed manifest declares; the path is never built from other input.
+      $script = Manifest::isScriptPath( $asset );
+      if ( !in_array( $asset, $script ? $plugin->manifest->scripts : $plugin->manifest->stylesheets, true ) )
+        return new Route( 404, "plugin $id declares no " . ( $script ? 'script' : 'stylesheet' ) . " $asset" );
       $route = new Route( 200 );
       $route->plugin = $plugin;
-      $route->stylesheet = $plugin->manifest->dir . '/' . $asset;
+      $route->asset = $plugin->manifest->dir . '/' . $asset;
+      $route->assetType = $script ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8';
       return $route;
     }
     if ( !isset( $plugin->manifest->actions[ $action ] ) )
@@ -185,8 +189,24 @@ final class Dispatcher
    */
   public static function stylesheetUrls( PluginStatus $plugin ): array
   {
+    return self::assetUrls( $plugin, $plugin->manifest->stylesheets );
+  }
+
+  /**
+   * Same-origin URLs of the plugin's scripts, HTML-escaped, with the package version.
+   *
+   * @return string[]
+   */
+  public static function scriptUrls( PluginStatus $plugin ): array
+  {
+    return self::assetUrls( $plugin, $plugin->manifest->scripts );
+  }
+
+  /** @return string[] */
+  private static function assetUrls( PluginStatus $plugin, array $paths ): array
+  {
     $urls = array();
-    foreach ( $plugin->manifest->stylesheets as $path )
+    foreach ( $paths as $path )
     {
       $urls[] = htmlspecialchars( 'plugin.php?' . http_build_query(
         array( 'plugin' => $plugin->id, 'asset' => $path, 'v' => $plugin->version ), '', '&' ), ENT_QUOTES );

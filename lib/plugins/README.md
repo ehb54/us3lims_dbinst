@@ -63,10 +63,11 @@ action.
 
 Core rejects a package whose ID or version differs from the deployment record,
 whose `api` is not `1`, whose menu names an invalid section (a built-in section
-or a custom one with a `sectionLabel`, see Sidebar sections) or an undeclared action, a stylesheet path that is not a plain relative
-`.css` path or is missing, or a package with no `vendor/autoload.php`.
+or a custom one with a `sectionLabel`, see Sidebar sections) or an undeclared action, a stylesheet or
+script path that is not a plain relative `.css` or `.js` path or is missing, or a package with no
+`vendor/autoload.php`.
 
-## Styling
+## Styling and scripts
 
 Plugin pages render inside the LIMS layout, so the shared `common.css` classes
 apply: use `table.style1` for tables and `.message` for notices. A plugin's own
@@ -77,6 +78,12 @@ Browsers revalidate them on every use (`no-cache` with an ETag), so logout,
 disablement and expiry apply to stylesheets at once.
 Packages stay outside the web root, and the site's `style-src 'self'` policy
 allows these same-origin stylesheets; inline styles are blocked.
+
+Scripts work the same way: list them under `scripts`, and core serves them at the
+same URL form with the same checks and loads them on every page the plugin
+renders. The site's `script-src 'self'` policy allows them; inline `<script>`
+blocks and event-handler attributes such as `onclick` are blocked, so attach
+handlers from the script file. Pages must still work without the script.
 
 ### Sidebar sections
 
