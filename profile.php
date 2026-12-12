@@ -38,7 +38,7 @@ $page_title = 'My Profile';
 $js = 'js/edit_users.js';
 include 'header.php';
 ?>
-<div id='content'>
+<div id='content' class='record-page'>
 
   <h1 class="title">My Profile</h1>
 
@@ -145,8 +145,8 @@ function do_update($link)
     }
 
     // Now update the session variables
-    $_SESSION['firstname']    = $fname;
-    $_SESSION['lastname']     = $lname;
+    $_SESSION['firstname']    = stripslashes( (string) $fname );
+    $_SESSION['lastname']     = stripslashes( (string) $lname );
     $_SESSION['phone']        = $phone;
     $_SESSION['email']        = $email;
 
@@ -181,11 +181,12 @@ function display_record($link)
     $$key = (empty($value)) ? "" : html_entity_decode(stripslashes( $value ), ENT_COMPAT | ENT_HTML401);
   }
 
+$record_name = htmlspecialchars( trim( "$fname $lname" ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
 echo<<<HTML
   <form action="{$_SERVER['PHP_SELF']}" method='post'>
   <table cellspacing='0' cellpadding='10' class='style1'>
     <thead>
-      <tr><th colspan='8'>Edit My Information</th></tr>
+      <tr><th colspan='2'>$record_name</th></tr>
     </thead>
     <tfoot>
       <tr><td colspan='2'>
@@ -235,8 +236,8 @@ function edit_record($link)
 
   $row = mysqli_fetch_array($result);
 
-  $lname           = html_entity_decode(stripslashes($row['lname']), ENT_COMPAT | ENT_HTML401);
-  $fname           = html_entity_decode(stripslashes($row['fname']), ENT_COMPAT | ENT_HTML401);
+  $lname           = htmlspecialchars( html_entity_decode(stripslashes($row['lname']), ENT_COMPAT | ENT_HTML401), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+  $fname           = htmlspecialchars( html_entity_decode(stripslashes($row['fname']), ENT_COMPAT | ENT_HTML401), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
   $organization    = html_entity_decode(stripslashes($row['organization']), ENT_COMPAT | ENT_HTML401);
   $address         = html_entity_decode(stripslashes($row['address']), ENT_COMPAT | ENT_HTML401);
   $city            = html_entity_decode(stripslashes($row['city']), ENT_COMPAT | ENT_HTML401);

@@ -53,27 +53,25 @@ if ( isset( $_POST['count'] ) )
 // Let's get a list of everyone in the database
 $names = array();
 $IDs   = array();
-$query  = "SELECT personID, lname, fname FROM people where personID != ? " .
-          "ORDER BY lname, fname ";
-$stmt = $link->prepare( $query );
-$stmt->bind_param( 'i', $loginID );
-$stmt->execute()
-      or die ("Query failed : $query<br/>" . $stmt->error);
-$result = $stmt->get_result()
-          or die( "Query failed : $query<br/>\n" . $stmt->error );
+$ownerName = '';
+$query = "SELECT personID, lname, fname FROM people ORDER BY lname, fname";
+$result = $link->query( $query )
+          or die( "Query failed : $query<br/>\n" . $link->error );
 
-$count  = $result->num_rows;
-for ( $i = 0; $i < $count; $i++ )
+while ( list( $iID, $lname, $fname ) = mysqli_fetch_row( $result ) )
 {
-  list( $iID, $lname, $fname ) = mysqli_fetch_array( $result );
-  if ( $iID != $loginID )           // Skip ourself!
+  if ( $iID == $loginID )
   {
-    $names[ $i ] = "$lname, $fname";
-    $IDs  [ $i ] = $iID;
+    // Sharing permissions belong to the login even when acting for another user.
+    $ownerName = html_entity_decode( trim( stripslashes( $fname ) . ' ' . stripslashes( $lname ) ),
+                                     ENT_COMPAT | ENT_HTML401, 'UTF-8' );
+    continue;
   }
+  $names[] = "$lname, $fname";
+  $IDs[] = $iID;
 }
+$count = count( $IDs );
 $result->close();
-$stmt->close();
 
 // Let's get a current list of collaborators
 $collaborators = array();
@@ -102,11 +100,12 @@ include 'header.php';
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='selector-page'>
 
   <h1 class="title">Share Data with Other Investigators</h1>
   <!-- Place page content here -->
 
+  <h2><?php echo htmlspecialchars($ownerName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h2>
   <p>Check other investigators who are permitted to view your reports.</p>
 
   <?php echo "<p id='message' class='message'>$message</p>\n"; ?>
@@ -124,16 +123,16 @@ include 'header.php';
     $e       = $i;
     $inv     = $IDs[$e];
     $checked = ( in_array( $inv, $collaborators ) ) ? " checked='checked'" : "";
-    echo "<tr><td><input type='checkbox' name='cb[$inv]'$checked " .
-         "         class='onclick-reset-message' /> $names[$e]</td>\n";
+    echo "<tr><td><label><input type='checkbox' name='cb[$inv]'$checked " .
+         "         class='onclick-reset-message' /> $names[$e]</label></td>\n";
   /////////
 
     $e       = $rows + $i;
     $inv     = $IDs[$e];
     $checked = ( in_array( $inv, $collaborators ) ) ? " checked='checked'" : "";
     if ( $i < $rows-1  ||  $extra != 1 )
-    echo "<td><input type='checkbox' name='cb[$inv]'$checked " .
-         "     class='onclick-reset-message' /> $names[$e]</td>\n";
+    echo "<td><label><input type='checkbox' name='cb[$inv]'$checked " .
+         "     class='onclick-reset-message' /> $names[$e]</label></td>\n";
   /////////
 
     $e = $rows * 2 + $i;
@@ -142,8 +141,8 @@ include 'header.php';
     $checked = ( in_array( $inv, $collaborators ) ) ? " checked='checked'" : "";
 
     if ( $i < $rows-1  || $extra == 0 )
-    echo "<td><input type='checkbox' name='cb[$inv]'$checked " .
-         "     class='onclick-reset-message' /> $names[$e]</td>\n";
+    echo "<td><label><input type='checkbox' name='cb[$inv]'$checked " .
+         "     class='onclick-reset-message' /> $names[$e]</label></td>\n";
 
     echo "</tr>\n";
 

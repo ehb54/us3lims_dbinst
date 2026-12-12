@@ -7,6 +7,11 @@
  */
 include_once 'checkinstance.php';
 
+if ( ! isset( $_SESSION['id'] ) )
+{
+  header('Location: index.php');
+  exit();
+}
 // Buffered so a refused request can be answered as a missing page after the header is built
 $report_ob_floor = ob_get_level();
 ob_start();
@@ -26,13 +31,13 @@ if ( report_picker_people( $link ) === null )
 
 // Start displaying page
 $page_title = "View Reports";
-$css = 'css/reports.css';
+$css = 'css/reports.css?v=5855cc374ffa';
 $js  = 'js/reports.js';
 include 'header.php';
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='selector-page'>
 
   <h1 class="title">View Reports</h1>
   <!-- Place page content here -->
