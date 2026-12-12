@@ -62,22 +62,9 @@ exit();
 // Function to create a new record
 function do_new( $mysqli_con )
 {
-  $ID   = $_SESSION['id'];
-  $uuid = uuid();
-
-  // Insert an ID
-  $query  = "INSERT INTO project ( projectGUID ) " .
-            "VALUES ( '$uuid' ) ";
-  mysqli_query( $mysqli_con, $query )
-        or die( "Query failed : $query<br />\n" . mysqli_error( $mysqli_con ) );
-  $new = mysqli_insert_id( $mysqli_con );
-
-  // Add the ownership record
-  $query  = "INSERT INTO projectPerson SET " .
-            "projectID = $new, " .
-            "personID  = $ID ";
-  mysqli_query( $mysqli_con, $query )
-        or die( "Query failed : $query<br />\n" . mysqli_error( $mysqli_con ) );
+  // The project and its owner in one unit of work; a repeated submission of the same form
+  // returns the project the first one created
+  $new = create_project( $mysqli_con, $_SESSION['id'] );
 
   header( "Location: edit_projects.php?edit=$new" );
   exit();
@@ -109,7 +96,8 @@ function create_table( $mysqli_con )
     </thead>
 
     <tfoot>
-      <tr><td colspan='5'><input type='submit' name='new' value = 'New' />
+      <tr><td colspan='5'><input type='hidden' name='operationID' value='{$GLOBALS['new_operation_id']}' />
+                          <input type='submit' name='new' value = 'New' />
                           <input type='button' value='Print Version'
                                  class='onclick-print-version' /></td></tr>
     </tfoot>

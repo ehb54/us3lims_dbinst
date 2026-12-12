@@ -90,6 +90,17 @@ include 'lib/selectboxes.php';
 include $common_dir . 'footer.php';
 exit();
 
+// Runs $query with bound values and returns its result; dies with the query on failure, as the
+// page's other queries do.
+function aep_query( $link, $query, $types, array $args )
+{
+  $stmt = mysqli_prepare( $link, $query );
+  if ( ! $stmt || ! mysqli_stmt_bind_param( $stmt, $types, ...$args ) || ! mysqli_stmt_execute( $stmt ) )
+    die( "Query failed : $query<br />\n" . mysqli_error( $link ) );
+  $result = mysqli_stmt_get_result( $stmt );
+  return $result === false ? true : $result;
+}
+
 // Function to redirect to prior record
 function do_prior($link)
 {
@@ -98,10 +109,10 @@ function do_prior($link)
 
   $query  = "SELECT j.projectID " .
             "FROM project j, projectPerson p " .
-            "WHERE p.personID = $ID " .
+            "WHERE p.personID = ? " .
             "AND p.projectID = j.projectID " .
             "ORDER BY description ";
-  $result = mysqli_query($link, $query)
+  $result = aep_query( $link, $query, 'i', array( (int) $ID ) )
       or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   // Find prior record
@@ -126,10 +137,10 @@ function do_next($link)
 
   $query  = "SELECT j.projectID " .
             "FROM project j, projectPerson p " .
-            "WHERE p.personID = $ID " .
+            "WHERE p.personID = ? " .
             "AND p.projectID = j.projectID " .
             "ORDER BY description ";
-  $result = mysqli_query($link, $query)
+  $result = aep_query( $link, $query, 'i', array( (int) $ID ) )
       or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   // Find next record
@@ -144,26 +155,13 @@ function do_next($link)
 }
 
 // Function to create a new record
-function do_new($link)
+function do_new( $link )
 {
-  $ID = $_SESSION['currentID'];
-  $uuid = uuid();
+  // The project and its owner in one unit of work; a repeated submission of the same form
+  // returns the project the first one created
+  $new = create_project( $link, $_SESSION['currentID'] );
 
-  // Insert an ID
-  $query = "INSERT INTO project ( projectGUID ) " .
-           "VALUES ( '$uuid' ) ";
-  mysqli_query($link, $query)
-    or die("Query failed : $query<br />\n" . mysqli_error($link));
-  $new = mysqli_insert_id($link);
-
-  // Add the ownership record
-  $query  = "INSERT INTO projectPerson SET " .
-            "projectID = $new, " .
-            "personID  = $ID ";
-  mysqli_query( $link, $query )
-        or die( "Query failed : $query<br />\n" . mysqli_error($link) );
-
-  header("Location: $_SERVER[PHP_SELF]?edit=$new");
+  header( "Location: $_SERVER[PHP_SELF]?edit=$new" );
   exit();
 }
 
@@ -178,8 +176,8 @@ function do_update($link)
             "bufferComponents, saltInformation, AUC_questions, " .
             "expDesign, notes, description, status " .
             "FROM project " .
-            "WHERE projectID = $projectID ";
-  $result = mysqli_query($link, $query)
+            "WHERE projectID = ? ";
+  $result = aep_query( $link, $query, 'i', array( (int) $projectID ) )
             or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   $row    = mysqli_fetch_array($result, MYSQLI_ASSOC);
@@ -228,35 +226,18 @@ function do_update($link)
 HTML;
   }
 
-  // Now update the database with the new information
-  $goals               =        addslashes(htmlentities($_POST['goals'], ENT_COMPAT | ENT_HTML401));
-  $molecules           =        addslashes(htmlentities($_POST['molecules'], ENT_COMPAT | ENT_HTML401));
-  $purity              = substr(addslashes(htmlentities($_POST['purity'], ENT_COMPAT | ENT_HTML401)), 0,10);
-  $expense             =        addslashes(htmlentities($_POST['expense'], ENT_COMPAT | ENT_HTML401));
-  $bufferComponents    =        addslashes(htmlentities($_POST['bufferComponents'], ENT_COMPAT | ENT_HTML401));
-  $saltInformation     =        addslashes(htmlentities($_POST['saltInformation'], ENT_COMPAT | ENT_HTML401));
-  $AUC_questions       =        addslashes(htmlentities($_POST['AUC_questions'], ENT_COMPAT | ENT_HTML401));
-  $expDesign           =        addslashes(htmlentities($_POST['expDesign'], ENT_COMPAT | ENT_HTML401));
-  $notes               =        addslashes(htmlentities($_POST['notes'], ENT_COMPAT | ENT_HTML401));
-  $description         =        addslashes(htmlentities($_POST['description'], ENT_COMPAT | ENT_HTML401));
-  $status              =                                $_POST['status'];
+  // Now update the database with the new information, as bound values
+  $fields = array();
+  foreach ( array( 'goals', 'molecules', 'purity', 'expense', 'bufferComponents', 'saltInformation',
+                   'AUC_questions', 'expDesign', 'notes', 'description' ) as $field )
+    $fields[ $field ] = htmlentities( (string) $_POST[ $field ], ENT_COMPAT | ENT_HTML401 );
+  $fields['purity'] = substr( $fields['purity'], 0, 10 );
+  $fields['status'] = (string) $_POST['status'];
 
-  $query = "UPDATE project " .
-           "SET goals  = '$goals', " .
-           "molecules  = '$molecules', " .
-           "purity  = '$purity', " .
-           "expense  = '$expense', " .
-           "bufferComponents  = '$bufferComponents', " .
-           "saltInformation  = '$saltInformation', " .
-           "AUC_questions  = '$AUC_questions', " .
-           "expDesign = '$expDesign', " .
-           "notes  = '$notes', " .
-           "description  = '$description', " .
-           "status  = '$status' " .
-           "WHERE projectID = $projectID ";
-
-  mysqli_query($link, $query)
-    or die("Query failed : $query<br />\n" . mysqli_error($link));
+  $query = "UPDATE project SET goals = ?, molecules = ?, purity = ?, expense = ?, bufferComponents = ?, "
+         . "saltInformation = ?, AUC_questions = ?, expDesign = ?, notes = ?, description = ?, status = ? "
+         . "WHERE projectID = ?";
+  aep_query( $link, $query, 'sssssssssssi', array_merge( array_values( $fields ), array( (int) $projectID ) ) );
 
   // The project is new or has changed, so let's mail the user
   global $org_name, $org_site, $dbname, $admin_email;
@@ -265,9 +246,9 @@ HTML;
   // We have to get info about the project owner, not ourselves here
   $query  = "SELECT lname, fname, email " .
             "FROM projectPerson, people " .
-            "WHERE projectID = $projectID " .
+            "WHERE projectID = ? " .
             "AND projectPerson.personID = people.personID ";
-  $result = mysqli_query( $link, $query )
+  $result = aep_query( $link, $query, 'i', array( (int) $projectID ) )
             or die("Query failed : $query<br />\n" . mysqli_error($link));
   list($lname, $fname, $email) = mysqli_fetch_array($result);
   $email   .= ",$admin_email";
@@ -351,8 +332,8 @@ function display_record($link)
   $query  = "SELECT projectGUID, goals, molecules, purity, expense, " .
             "bufferComponents, saltInformation, AUC_questions, expDesign, notes, description, status " .
             "FROM project " .
-            "WHERE projectID = $projectID ";
-  $result = mysqli_query($link, $query)
+            "WHERE projectID = ? ";
+  $result = aep_query( $link, $query, 'i', array( (int) $projectID ) )
             or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   $row    = mysqli_fetch_array($result, MYSQLI_ASSOC);
@@ -374,10 +355,10 @@ function display_record($link)
                   "  <option value='null'>None selected...</option>\n";
   $query  = "SELECT j.projectID, description " .
             "FROM project j, projectPerson p " .
-            "WHERE p.personID = $ID " .
+            "WHERE p.personID = ? " .
             "AND p.projectID = j.projectID " .
             "ORDER BY lastUpdated DESC ";
-  $result = mysqli_query($link, $query)
+  $result = aep_query( $link, $query, 'i', array( (int) $ID ) )
             or die("Query failed : $query<br />\n" . mysqli_error($link));
   while (list($t_id, $t_description) = mysqli_fetch_array($result))
   {
@@ -396,6 +377,7 @@ echo<<<HTML
       <tr><td colspan='2'>Jump to: $nav_listbox
                           <input type='submit' name='prior' value='&lt;' />
                           <input type='submit' name='next' value='&gt;' />
+                          <input type='hidden' name='operationID' value='{$GLOBALS['new_operation_id']}' />
                           <input type='submit' name='new' value='New' />
                           <input type='submit' name='edit' value='Edit' />
                           <input type='hidden' name='projectID' value='$projectID' />
@@ -445,11 +427,11 @@ function get_id($link)
   // We don't know which record, so just find the first one
   $query  = "SELECT p.projectID " .
             "FROM project j, projectPerson p " .
-            "WHERE p.personID = $ID " .
+            "WHERE p.personID = ? " .
             "AND p.projectID = j.projectID " .
             "ORDER BY description " .
             "LIMIT 1 ";
-  $result = mysqli_query($link, $query)
+  $result = aep_query( $link, $query, 'i', array( (int) $ID ) )
       or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   if (mysqli_num_rows($result) == 1)
@@ -466,7 +448,8 @@ echo<<<HTML
       <tr><th colspan='2'>Edit User Projects</th></tr>
     </thead>
     <tfoot>
-      <tr><td colspan='2'><input type='submit' name='new' value='New' />
+      <tr><td colspan='2'><input type='hidden' name='operationID' value='{$GLOBALS['new_operation_id']}' />
+                          <input type='submit' name='new' value='New' />
           </td></tr>
     </tfoot>
     <tbody>
@@ -501,8 +484,8 @@ function edit_record($link)
   $query  = "SELECT goals, molecules, purity, expense, bufferComponents, " .
             "saltInformation, AUC_questions, expDesign, notes, description, status, lastUpdated  " .
             "FROM project " .
-            "WHERE projectID = $projectID ";
-  $result = mysqli_query($link, $query)
+            "WHERE projectID = ? ";
+  $result = aep_query( $link, $query, 'i', array( (int) $projectID ) )
             or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   $row = mysqli_fetch_array($result);

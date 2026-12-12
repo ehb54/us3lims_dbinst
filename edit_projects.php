@@ -144,29 +144,11 @@ function do_next( $link )
 // Function to create a new record
 function do_new( $link )
 {
-  $ID = $_SESSION['id'];
-  $uuid = uuid();
+  // The project and its owner in one unit of work; a repeated submission of the same form
+  // returns the project the first one created
+  $new = create_project( $link, $_SESSION['id'] );
 
-  // Insert an ID
-  $query = "INSERT INTO project ( projectGUID ) " .
-           "VALUES ( '$uuid' ) ";
-  mysqli_query( $link, $query )
-    or die("Query failed : $query<br />\n" . mysqli_error($link));
-  $new = mysqli_insert_id( $link );
-
-  // Add the ownership record
-  // language=MariaDB
-  $query  = "INSERT INTO projectPerson SET " .
-            "projectID = ?, " .
-            "personID  = ? ";
-  $args = [ $new, $ID ];
-  $stmt = $link->prepare( $query );
-  $stmt->bind_param( 'ii', ...$args );
-  $stmt->execute()
-        or die ("Query failed : $query<br/>" . $stmt->error);
-  $stmt->close();
-
-  header("Location: $_SERVER[PHP_SELF]?edit=$new");
+  header( "Location: $_SERVER[PHP_SELF]?edit=$new" );
   exit();
 }
 
@@ -574,6 +556,7 @@ echo<<<HTML
       <tr><td colspan='2'>Jump to: $nav_listbox
                           <input type='submit' name='prior' value='&lt;' />
                           <input type='submit' name='next' value='&gt;' />
+                          <input type='hidden' name='operationID' value='{$GLOBALS['new_operation_id']}' />
                           <input type='submit' name='new' value='New' />
                           <input type='submit' name='edit' value='Edit' />
                           <input type='hidden' name='projectID' value='$projectID' />
@@ -660,7 +643,8 @@ echo<<<HTML
       <tr><th colspan='2'>Edit My Projects</th></tr>
     </thead>
     <tfoot>
-      <tr><td colspan='2'><input type='submit' name='new' value='New' />
+      <tr><td colspan='2'><input type='hidden' name='operationID' value='{$GLOBALS['new_operation_id']}' />
+                          <input type='submit' name='new' value='New' />
           </td></tr>
     </tfoot>
     <tbody>
