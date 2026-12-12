@@ -81,6 +81,12 @@ function us3_dbinst_config_overlay_required_types()
   );
 }
 
+// The keys whose values are passwords
+function us3_dbinst_config_secret_keys()
+{
+  return array( 'dbpasswd', 'web_dbpasswd', 'secure_pw', 'lims_token_issuer_password', 'token_save_password' );
+}
+
 function us3_dbinst_config_overlay_optional_types()
 {
   return array(
@@ -243,7 +249,7 @@ function us3_dbinst_config_validate_values( $values, $required_types,
       us3_dbinst_config_fail( "$source has unknown key '$key'" );
 
     // A secret's value is replaced before the check so a stack trace never carries it.
-    $shown = in_array( $key, array( 'dbpasswd', 'web_dbpasswd', 'secure_pw', 'lims_token_issuer_password', 'token_save_password' ), true )
+    $shown = in_array( $key, us3_dbinst_config_secret_keys(), true )
            ? ( is_string( $value ) ? ( $value === '' ? '' : 'x' ) : null )
            : $value;
     us3_dbinst_config_assert_type( $key, $shown, $allowed[ $key ], $source );
