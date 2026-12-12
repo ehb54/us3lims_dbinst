@@ -6,6 +6,7 @@
  *
  */
 include 'checkinstance.php';
+require_once __DIR__ . '/lib/identity.php';
 
 // A transient DB failure during login must not dump raw SQL/driver text to
 // the browser (information disclosure, and a broken-looking page besides);
@@ -137,9 +138,6 @@ if ( $enable_PAM && PAM_name_is_valid( $loginname ) ) {
 if ( !$pamActive ) {
   // for email authentication
 
-  // Convert password to md5 hash
-  $md5pass = md5($passwd);
-
   // Find the id of the record with the same e-mail address:
 
   list( $stmt, $result ) = login_db_query( $link, "SELECT * FROM people WHERE email=?", 's', [ $loginname ] );
@@ -169,7 +167,7 @@ if ( $count == 1 )
 {
   foreach( $row AS $key => $val )
   {
-     $$key = stripslashes( $val );
+     $$key = stripslashes( (string) $val );
   }
 
   $_SESSION['id']               = $personID;
@@ -239,16 +237,10 @@ if ( $count < 1 )
   exit();
 }
 
-if ( !$pamActive && $row["password"] != $md5pass ) {
+if ( !lims_password_matches( $row, $passwd, $pamActive, $error ) ) {
   remove_session();
-  $message = "Error: Invalid email address or password.";
-  include 'login.php';
-  exit();
-}
-
-if ( $pamActive && !pam_auth( $loginname, $passwd, $error ) ) {
-  remove_session();
-  error_log( "login: PAM authentication failed for $loginname: $error" );
+  if ( $pamActive )
+    error_log( "login: PAM authentication failed for $loginname: $error" );
   $message = "Error: Invalid email address or password.";
   include 'login.php';
   exit();
