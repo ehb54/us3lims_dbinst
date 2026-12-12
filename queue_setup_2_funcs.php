@@ -213,6 +213,10 @@ function get_noise( $link, $rawDataID, $editedDataID, $noiseIDs )
 // Function to get information from the XML to check meniscus value later
 function getOtherEditInfo( $rawDataID, $xml )
 {
+  // No edit is visible to the submitter: nothing to read, and the caller refuses the cell
+  if ( ! is_string( $xml ) || $xml === '' )
+    return;
+
   $parser = new XMLReader();
   $parser->xml( $xml );
 

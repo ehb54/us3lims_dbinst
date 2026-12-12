@@ -6,6 +6,8 @@
  *
  */
 include 'checkinstance.php';
+require_once __DIR__ . '/lib/identity.php';
+require_once __DIR__ . '/lib/job_authority.php';
 
 // A transient DB failure during login must not dump raw SQL/driver text to
 // the browser (information disclosure, and a broken-looking page besides);
@@ -137,9 +139,6 @@ if ( $enable_PAM && PAM_name_is_valid( $loginname ) ) {
 if ( !$pamActive ) {
   // for email authentication
 
-  // Convert password to md5 hash
-  $md5pass = md5($passwd);
-
   // Find the id of the record with the same e-mail address:
 
   list( $stmt, $result ) = login_db_query( $link, "SELECT * FROM people WHERE email=?", 's', [ $loginname ] );
@@ -169,7 +168,7 @@ if ( $count == 1 )
 {
   foreach( $row AS $key => $val )
   {
-     $$key = stripslashes( $val );
+     $$key = stripslashes( (string) $val );
   }
 
   $_SESSION['id']               = $personID;
@@ -239,16 +238,10 @@ if ( $count < 1 )
   exit();
 }
 
-if ( !$pamActive && $row["password"] != $md5pass ) {
+if ( !lims_password_matches( $row, $passwd, $pamActive, $error ) ) {
   remove_session();
-  $message = "Error: Invalid email address or password.";
-  include 'login.php';
-  exit();
-}
-
-if ( $pamActive && !pam_auth( $loginname, $passwd, $error ) ) {
-  remove_session();
-  error_log( "login: PAM authentication failed for $loginname: $error" );
+  if ( $pamActive )
+    error_log( "login: PAM authentication failed for $loginname: $error" );
   $message = "Error: Invalid email address or password.";
   include 'login.php';
   exit();
@@ -298,6 +291,43 @@ try {
   }
 } catch ( Throwable $e ) {
   error_log( "login: could not update lastLogin for personID=$personID: " . $e->getMessage() );
+}
+
+// Opens the sign-in the account procedures act on. The database checks the password hash itself, or,
+// for a PAM account the page has just authenticated, that the account is set to PAM. A failure only
+// leaves the session without a token: it can then do everything it could before except change accounts.
+unset( $_SESSION['actor_token'] );
+try {
+  $actor_token = bin2hex( random_bytes( 32 ) );
+  if ( $pamActive ) {
+    $stmt = $link->prepare( "CALL account_session_open_pam( ?, ? )" );
+    if ( $stmt ) $stmt->bind_param( 'si', $actor_token, $personID );
+  } else {
+    $stmt = $link->prepare( "CALL account_session_open( ?, ?, ? )" );
+    $md5pass = md5( $passwd );
+    if ( $stmt ) $stmt->bind_param( 'sss', $actor_token, $loginname, $md5pass );
+  }
+  if ( ! $stmt ) {
+    error_log( "login: could not prepare the sign-in for personID=$personID: " . $link->error );
+  } elseif ( ! $stmt->execute() ) {
+    error_log( "login: could not open the sign-in for personID=$personID: " . $stmt->error );
+    $stmt->close();
+  } else {
+    $res    = $stmt->get_result();
+    $opened = $res ? $res->fetch_assoc() : null;
+    if ( $res ) $res->close();
+    while ( $stmt->more_results() ) { $stmt->next_result(); }
+    $stmt->close();
+    if ( $opened && intval( $opened['status'] ) === 0 ) {
+      $_SESSION['actor_token'] = $actor_token;
+      // The session level is the one the groups give the person, not the stored one.
+      login_apply_effective_level( $link, $dbname, $actor_token );
+    } else {
+      error_log( "login: the database refused the sign-in for personID=$personID" );
+    }
+  }
+} catch ( Throwable $e ) {
+  error_log( "login: could not open the sign-in for personID=$personID: " . $e->getMessage() );
 }
 
 // New session id for the newly-authenticated session: nothing an

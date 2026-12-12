@@ -81,13 +81,41 @@ function us3_dbinst_config_overlay_required_types()
   );
 }
 
+// The keys whose values are passwords
+function us3_dbinst_config_secret_keys()
+{
+  return array( 'dbpasswd', 'web_dbpasswd', 'secure_pw', 'lims_token_issuer_password', 'token_save_password' );
+}
+
 function us3_dbinst_config_overlay_optional_types()
 {
   return array(
-    // These are the only v1 base values an instance may replace.
+    // The base values an instance may replace: its feature switches and the site's own identity
+    // and appearance. The host's address, code paths, global database and port stay in the base only.
     'enable_GMP' => 'boolean',
     'enable_PAM' => 'boolean',
-    'trust_proxy_https_header' => 'boolean'
+    'trust_proxy_https_header' => 'boolean',
+    'org_name'        => 'string',
+    'site_author'     => 'string',
+    'site_keywords'   => 'string',
+    'site_desc'       => 'string',
+    'top_image'       => 'string',
+    'top_banner'      => 'string',
+    'disclaimer_file' => 'string',
+    // The account the web pages connect as, when it differs from dbusername/dbpasswd. Those stay the
+    // instance owner's, which the upgrade and provisioning tools read from this file. Both or neither.
+    'web_dbusername' => 'string',
+    'web_dbpasswd'   => 'string',
+    // The session token issuer's account and the save executable's; their passwords are never logged or shown.
+    'lims_token_issuer_user'     => 'string',
+    'lims_token_issuer_password' => 'string',
+    'lims_token_issuer_host'     => 'string',
+    'lims_token_issuer_port'     => 'integer',
+    'token_save_user'            => 'string',
+    'token_save_password'        => 'string',
+    // The save executable and its configuration file, which the session-token plugin runs
+    'lims_token_helper'          => 'string',
+    'lims_token_helper_config'   => 'string'
   );
 }
 
@@ -220,7 +248,11 @@ function us3_dbinst_config_validate_values( $values, $required_types,
     if ( !isset( $allowed[ $key ] ) )
       us3_dbinst_config_fail( "$source has unknown key '$key'" );
 
-    us3_dbinst_config_assert_type( $key, $value, $allowed[ $key ], $source );
+    // A secret's value is replaced before the check so a stack trace never carries it.
+    $shown = in_array( $key, us3_dbinst_config_secret_keys(), true )
+           ? ( is_string( $value ) ? ( $value === '' ? '' : 'x' ) : null )
+           : $value;
+    us3_dbinst_config_assert_type( $key, $shown, $allowed[ $key ], $source );
   }
 
   foreach ( $required_types as $key => $type )
@@ -253,6 +285,38 @@ function us3_dbinst_config_credentials_file()
 
   $home = us3_dbinst_config_us3_home();
   return $home === null ? '' : $home . '/lims/.us3lims.ini';
+}
+
+/*
+ * The web credential file: the sections the web tier needs (gfac, and an optional read-only
+ * globalstats), written by the host's upgrade next to the host file. Once it exists, web requests
+ * read it and the host file can be made unreadable to the web account. Without it, the host file is
+ * read as before.
+ */
+function us3_dbinst_config_web_credentials_file()
+{
+  if ( defined( 'US3_DBINST_WEB_CREDENTIALS_FILE' ) )
+    return US3_DBINST_WEB_CREDENTIALS_FILE;
+
+  $home = us3_dbinst_config_us3_home();
+  return $home === null ? '' : $home . '/lims/.us3lims-web.ini';
+}
+
+/* The file a request reads: the web file for web requests when it is there, else the host file. */
+function us3_dbinst_config_credentials_source( $sapi = null )
+{
+  $sapi = $sapi === null ? php_sapi_name() : $sapi;
+  $host = us3_dbinst_config_credentials_file();
+  $web  = us3_dbinst_config_web_credentials_file();
+  $web_usable = $web !== '' && is_file( $web ) && is_readable( $web );
+  $host_usable = $host !== '' && is_file( $host ) && is_readable( $host );
+
+  // Command-line tools run as the host account and keep the full host file when they can read it
+  if ( $sapi === 'cli' && $host_usable )
+    return $host;
+  if ( $web_usable )
+    return $web;
+  return $host;
 }
 
 function us3_dbinst_config_path_with_slash( $path )
@@ -332,6 +396,13 @@ function us3_dbinst_config_validate_overlay( $overlay, $instance )
   if ( $overlay[ 'values' ][ 'dbname' ] !== $instance )
     us3_dbinst_config_fail( 'overlay dbname does not match requested instance' );
 
+  if ( array_key_exists( 'web_dbusername', $overlay[ 'values' ] ) !== array_key_exists( 'web_dbpasswd', $overlay[ 'values' ] ) )
+    us3_dbinst_config_fail( 'overlay web_dbusername and web_dbpasswd go together' );
+
+  foreach ( array( array( 'lims_token_issuer_user', 'lims_token_issuer_password' ), array( 'token_save_user', 'token_save_password' ) ) as $pair )
+    if ( array_key_exists( $pair[ 0 ], $overlay[ 'values' ] ) !== array_key_exists( $pair[ 1 ], $overlay[ 'values' ] ) )
+      us3_dbinst_config_fail( "overlay {$pair[ 0 ]} and {$pair[ 1 ]} go together" );
+
   return $overlay[ 'values' ];
 }
 
@@ -378,7 +449,7 @@ function us3_dbinst_config_load( $instance, $root = null,
 
   if ( $load_credentials )
   {
-    $cfgfile = us3_dbinst_config_credentials_file();
+    $cfgfile = us3_dbinst_config_credentials_source();
     if ( $cfgfile === '' || !is_file( $cfgfile ) || !is_readable( $cfgfile ) )
       us3_dbinst_config_fail( 'credential INI file is missing or unreadable' );
 
@@ -420,6 +491,15 @@ function us3_dbinst_config_bootstrap( $instance, $root = null )
     http_response_code( 500 );
     exit( "Configuration error; see the server log.\n" );
   }
+
+  // The pages connect as the restricted web account when the overlay names one; the owner's
+  // credentials stay in the overlay file for the tools that need them.
+  if ( isset( $values[ 'web_dbusername' ] ) )
+  {
+    $values[ 'dbusername' ] = $values[ 'web_dbusername' ];
+    $values[ 'dbpasswd' ]   = $values[ 'web_dbpasswd' ];
+  }
+  unset( $values[ 'web_dbusername' ], $values[ 'web_dbpasswd' ] );
 
   date_default_timezone_set( $values[ 'timezone' ] );
   unset( $values[ 'timezone' ] );

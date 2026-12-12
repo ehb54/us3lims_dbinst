@@ -204,7 +204,8 @@ collect_config_info();
 
 // $single_tenant_deployment in global_config.php restricts queue views to
 // $dbname, including for level-4 admins. Unset means single tenant: a host
-// must opt in to letting admins see and cancel other databases' jobs.
+// must opt in to letting host operators see other databases' jobs. Jobs of
+// other databases are never cancelled from the queue.
 function is_single_tenant_deployment()
 {
     global $single_tenant_deployment;

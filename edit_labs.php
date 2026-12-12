@@ -8,9 +8,7 @@
 include_once 'checkinstance.php';
 
 if ( !isset($_SESSION['userlevel']) ||
-     ( ($_SESSION['userlevel'] != 0) &&
-       ($_SESSION['userlevel'] != 4) &&
-       ($_SESSION['userlevel'] != 5) ) )   // Super user, admin and super admin only
+     intval($_SESSION['userlevel']) < 4 )   // Level 4 and above, as the lab procedures require
 {
   header('Location: index.php');
   exit();
@@ -44,12 +42,6 @@ else if (isset($_POST['delete']))
 else if (isset($_POST['update']))
 {
   do_update($link);
-  exit();
-}
-
-else if (isset($_POST['create']))
-{
-  do_create($link);
   exit();
 }
 
@@ -139,67 +131,81 @@ function do_next($link)
   exit();
 }
 
+// Escapes a value for HTML text and attributes
+function el_h( $value )
+{
+  return htmlspecialchars( (string) $value, ENT_QUOTES, 'UTF-8' );
+}
+
+// Turns a stored value back into the text that was typed
+function el_decode( $value )
+{
+  return html_entity_decode( stripslashes( (string) $value ), ENT_COMPAT | ENT_HTML401 );
+}
+
+// The signed-in person's sign-in token, which the lab procedures check and act for
+function el_actor_token()
+{
+  return (string) ( $_SESSION['actor_token'] ?? '' );
+}
+
+// Calls a lab procedure and returns its first result row, or null when the call failed
+function el_call( $link, $sql, $types, array $args )
+{
+  $stmt = $link->prepare( $sql );
+  if ( !$stmt )
+  {
+    error_log( 'lab procedure prepare failed: ' . $link->error );
+    return null;
+  }
+  $stmt->bind_param( $types, ...$args );
+  if ( !$stmt->execute() )
+  {
+    error_log( 'lab procedure failed: ' . $stmt->error );
+    $stmt->close();
+    return null;
+  }
+  $row = null;
+  $res = $stmt->get_result();
+  if ( $res )
+  {
+    $row = $res->fetch_assoc();
+    $res->close();
+  }
+  while ( $stmt->more_results() )
+    $stmt->next_result();
+  $stmt->close();
+  return $row;
+}
+
+// The message for a refused or failed lab change; $dependents is what blocks a delete
+function el_status_message( $status, $what, $dependents = '' )
+{
+  if ( $status === 201 )
+    return el_actor_token() === ''
+         ? "Your sign-in cannot change labs. Sign out and sign in again, then retry.\n"
+         : "Not authorized to $what this lab.\n";
+  if ( $status === 566 )
+    return "This lab cannot be deleted while it is in use (" .
+           htmlspecialchars( $dependents, ENT_QUOTES, 'UTF-8' ) . ").\n";
+  if ( $status === 505 )
+    return "That lab no longer exists.\n";
+  if ( $status === 402 )
+    return "That lab already exists.\n";
+  return "An error occurred and the lab was not $what" . "d. Please try again.\n";
+}
+
 // Function to delete the current record
 function do_delete($link)
 {
-  $labID = $_POST['labID'];
+  $labID = intval( $_POST['labID'] ?? 0 );
 
-  // Tests to see if the current lab can be deleted
-  $found  = false;
-  $query  = "SELECT COUNT(*) FROM instrument " .
-            "WHERE labID = ? ";
-  $stmt = $link->prepare( $query );
-  $stmt->bind_param( 'i', $labID );
-  $stmt->execute()
-        or die( "Query failed : $query<br />\n" . $stmt->error );
-  $result = $stmt->get_result()
-        or die( "Query failed : $query<br />\n" . $stmt->error );
-
-  list( $count ) = mysqli_fetch_array( $result );
-  $result->close();
-  $stmt->close();
-  if ( $count > 0 ) $found = true;
-
-  $query  = "SELECT COUNT(*) FROM experiment " .
-            "WHERE labID = ? ";
-  $stmt = $link->prepare( $query );
-  $stmt->bind_param( 'i', $labID );
-  $stmt->execute()
-        or die( "Query failed : $query<br />\n" . $stmt->error );
-  $result = $stmt->get_result()
-          or die( "Query failed : $query<br />\n" . $stmt->error );
-  list( $count ) = mysqli_fetch_array( $result );
-  $result->close();
-  $stmt->close();
-  if ( $count > 0 ) $found = true;
-
-  $query  = "SELECT COUNT(*) FROM rotor " .
-            "WHERE labID = ? ";
-  $stmt = $link->prepare( $query );
-  $stmt->bind_param( 'i', $labID );
-  $stmt->execute()
-         or die( "Query failed : $query<br />\n" . $stmt->error );
-  $result = $stmt->get_result()
-            or die( "Query failed : $query<br />\n" . $stmt->error );
-  list( $count ) = mysqli_fetch_array( $result );
-  $result->close();
-  $stmt->close();
-  if ( $count > 0 ) $found = true;
-
-  if ( ! $found )
-  {
-    $query  = "DELETE FROM lab " .
-              "WHERE labID = ? ";
-    $stmt = $link->prepare( $query );
-    $stmt->bind_param( 'i', $labID );
-    $stmt->execute()
-           or die( "Query failed : $query<br />\n" . $stmt->error );
-    $stmt->close();
-  }
-
-  else
-    $_SESSION['message'] = "This lab cannot be deleted while instruments, " .
-                           "rotors, or labs are associated with it.\n";
+  // The database refuses the delete while instruments, rotors or experiments use the lab
+  $row = el_call( $link, 'CALL lab_delete( ?, ? )', 'si', [ el_actor_token(), $labID ] );
+  if ( $row === null )
+    $_SESSION['message'] = el_status_message( -1, 'delete' );
+  else if ( intval( $row['status'] ) !== 0 )
+    $_SESSION['message'] = el_status_message( intval( $row['status'] ), 'delete', (string) ( $row['dependents'] ?? '' ) );
 
   header("Location: $_SERVER[PHP_SELF]");
 }
@@ -207,21 +213,17 @@ function do_delete($link)
 // Function to update the current record
 function do_update($link)
 {
-  $labID       =                         $_POST['labID'];
-  $name        = addslashes(htmlentities($_POST['name'], ENT_COMPAT | ENT_HTML401));
-  $contact     = addslashes(htmlentities($_POST['contact'], ENT_COMPAT | ENT_HTML401));
-  // language=MariaDB
-  $query = "UPDATE lab " .
-           "SET name  = ?, " .
-           "building  = ?, " .
-           "dateUpdated  = NOW() " .
-           "WHERE labID = ? ";
-  $args = [ $name, $contact, $labID ];
-  $stmt = $link->prepare( $query );
-  $stmt->bind_param( 'ssi', ...$args );
-  $stmt->execute()
-        or die("Query failed : $query<br />\n" . $stmt->error);
-  $stmt->close();
+  $labID       = intval( $_POST['labID'] ?? 0 );
+  $name        = addslashes(htmlentities($_POST['name'] ?? '', ENT_COMPAT | ENT_HTML401));
+  $contact     = addslashes(htmlentities($_POST['contact'] ?? '', ENT_COMPAT | ENT_HTML401));
+
+  // A NULL room leaves the room as it is; this page does not edit it
+  $row = el_call( $link, 'CALL lab_update( ?, ?, ?, ?, ? )', 'sisss',
+                  [ el_actor_token(), $labID, $name, $contact, null ] );
+  if ( $row === null )
+    $_SESSION['message'] = el_status_message( -1, 'update' );
+  else if ( intval( $row['status'] ) !== 0 )
+    $_SESSION['message'] = el_status_message( intval( $row['status'] ), 'update' );
 
   header("Location: $_SERVER[PHP_SELF]?ID=$labID");
   exit();
@@ -232,35 +234,35 @@ function do_create($link)
 {
   $guid = uuid();
 
-  $name        = addslashes(htmlentities($_POST['name'], ENT_COMPAT | ENT_HTML401));
-  $contact     = addslashes(htmlentities($_POST['contact'], ENT_COMPAT | ENT_HTML401));
-  $query = "INSERT INTO lab " .
-           "SET labGUID = ?, " .
-           "name  = ?, " .
-           "building  = ?, " .
-           "dateUpdated  = NOW() ";
-  $args = [ $guid, $name, $contact ];
-  $stmt = $link->prepare( $query );
-  $stmt->bind_param( 'sss', ...$args );
-  $stmt->execute()
-        or die("Query failed : $query<br />\n" . $stmt->error);
-  $new = $stmt->insert_id;
-  $stmt->close();
+  $name        = addslashes(htmlentities($_POST['name'] ?? '', ENT_COMPAT | ENT_HTML401));
+  $contact     = addslashes(htmlentities($_POST['contact'] ?? '', ENT_COMPAT | ENT_HTML401));
 
-  header("Location: {$_SERVER['PHP_SELF']}?ID=$new");
+  $row = el_call( $link, 'CALL lab_create( ?, ?, ?, ?, ? )', 'sssss',
+                  [ el_actor_token(), $guid, $name, $contact, null ] );
+  $new = 0;
+  if ( $row === null )
+    $_SESSION['message'] = el_status_message( -1, 'create' );
+  else if ( intval( $row['status'] ) !== 0 )
+    $_SESSION['message'] = el_status_message( intval( $row['status'] ), 'create' );
+  else
+    $new = intval( $row['labID'] );
+
+  $redirect = ( $new > 0 ) ? "?ID=$new" : "";
+  header("Location: {$_SERVER['PHP_SELF']}$redirect");
 }
 
 // Function to display and navigate records
 function display_record($link)
 {
   // Find a record to display
-  $labID = htmlentities(get_id($link), ENT_COMPAT | ENT_HTML401);
+  $labID = get_id($link);
   if ($labID === false)
     return;
 
   // Anything other than a number here is a security risk
   if (!(is_numeric($labID)))
     return;
+  $labID = intval($labID);
   // language=MariaDB
   $query  = "SELECT name, building AS contact " .
             "FROM lab " .
@@ -302,9 +304,13 @@ function display_record($link)
   while (list($t_id, $t_name) = mysqli_fetch_array($result))
   {
     $selected = ($labID == $t_id) ? " selected='selected'" : "";
+    $t_id   = intval($t_id);
+    $t_name = el_h( el_decode( $t_name ) );
     $nav_listbox .= "  <option$selected value='$t_id'>$t_name</option>\n";
   }
   $nav_listbox .= "</select>\n";
+  $name    = el_h( el_decode( $name ) );
+  $contact = el_h( el_decode( $contact ) );
 
 $record_name = htmlspecialchars( html_entity_decode( stripslashes( (string) $name ), ENT_COMPAT | ENT_HTML401, 'UTF-8' ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
 echo<<<HTML
@@ -410,8 +416,9 @@ function edit_record($link)
   $stmt->close();
 
 
-  $name    = html_entity_decode( stripslashes( $row['name'] ), ENT_COMPAT | ENT_HTML401 );
-  $contact = html_entity_decode( stripslashes( $row['contact'] ), ENT_COMPAT | ENT_HTML401 );
+  $name    = el_h( el_decode( $row['name'] ) );
+  $contact = el_h( el_decode( $row['contact'] ) );
+  $labID   = intval( $labID );
 
 echo<<<HTML
   <form action="{$_SERVER['PHP_SELF']}" method="post">

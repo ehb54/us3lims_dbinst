@@ -114,15 +114,6 @@ function do_update($link)
     $args = [ $lname, $fname, $organization, $address, $city, $state,
               $zip, $country, $phone, $email ];
     $args_type = 'ssssssssss';
-    // See if password has changed
-    if ( $pw1 )
-    {
-      $pw = md5($pw1);
-      $query .= ", password = ? ";
-      $args[] = $pw;
-      $args_type .= 's';
-    }
-
     $query .= "WHERE personID = ? ";
     $args[] = $ID;
     $args_type .= 'i';
@@ -131,6 +122,27 @@ function do_update($link)
     $stmt->execute()
           or die("Query failed : $query<br />\n" . mysqli_error($link));
     $stmt->close();
+
+    // A changed password goes through the account procedure, which acts for the signed-in person
+    if ( $pw1 )
+    {
+      $stmt = $link->prepare( "CALL account_set_password( ?, ? )" );
+      $pw   = md5( $pw1 );
+      $tok  = (string) ( $_SESSION['actor_token'] ?? '' );
+      $stmt->bind_param( 'ss', $tok, $pw );
+      $stmt->execute()
+            or die("Query failed : account_set_password<br />\n" . mysqli_error($link));
+      $res = $stmt->get_result();
+      $row = $res ? $res->fetch_assoc() : null;
+      if ( $res ) $res->close();
+      while ( $stmt->more_results() ) { $stmt->next_result(); }
+      $stmt->close();
+      if ( !$row || intval( $row['status'] ) !== 0 ) {
+        $_SESSION['message'] = "The password was not changed. Sign out and sign in again, then retry.";
+        header("Location: {$_SERVER['PHP_SELF']}");
+        exit();
+      }
+    }
 
     // Now update the session variables
     $_SESSION['firstname']    = stripslashes( (string) $fname );

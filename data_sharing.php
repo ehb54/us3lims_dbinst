@@ -31,8 +31,7 @@ if ( isset( $_POST['count'] ) )
   $stmt->close();
   $query = "INSERT INTO permits " .
       "SET personID   = ?, " .
-      "collaboratorID = ?, " .
-      "instrumentID   = NULL ";
+      "collaboratorID = ? ";    // instrumentID stays NULL: instrument permits are not set here
   $stmt = $link->prepare( $query );
 
   foreach ( $_POST[ 'cb' ] as $invID => $value )

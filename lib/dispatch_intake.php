@@ -29,6 +29,32 @@ function dispatch_intake_nonce()
   return $_SESSION['cluster']['nonce'];
 }
 
+// Whether the person submitting may have this analysis recorded, decided by the instance database:
+// a web page asks job_submit_authorize about its sign-in token and the investigator whose data it
+// runs; an autoflow stage is not checked here. Returns array( 'submitterID' => id ) or array( 'error' => the message for the page ).
+function dispatch_intake_authorize( $link, $dbname )
+{
+  $refused = array( 'error' => 'You may not submit this analysis, so nothing was submitted.' );
+  $unreadable = array( 'error' => 'Your authorization could not be checked, so nothing was submitted.' );
+
+  // An autoflow stage has no sign-in token and keeps its own submitter.
+  if ( $GLOBALS['is_cli'] ?? false )
+    return array( 'submitterID' => (int) $_SESSION['loginID'] );
+
+  include_once __DIR__ . '/job_authority.php';
+  $investigator = isset( $_SESSION['id'] ) ? (int) $_SESSION['id'] : null;
+  $rows = job_authority_call( $link, $dbname, 'job_submit_authorize', 'sii',
+                              array( report_authority_token(), $investigator, null ) );
+  if ( ! $rows )
+    return $unreadable;
+  if ( (int) $rows[0]['status'] !== 0 )
+  {
+    error_log( "dispatch intake: job_submit_authorize refused: " . ( $rows[0]['reason'] ?? 'unknown' ) );
+    return $refused;
+  }
+  return array( 'submitterID' => (int) $rows[0]['submitterID'] );
+}
+
 // Start this page's intake for the analysis $input (its payload, which
 // identifies it apart from request IDs). Returns array( 'receipt' => rows )
 // for a submission already received with the same input, array( 'error' => )
@@ -36,6 +62,13 @@ function dispatch_intake_nonce()
 // transaction that will hold every request this page creates.
 function dispatch_intake_begin( $link, $dbname, array $input )
 {
+  $authorized = dispatch_intake_authorize( $link, $dbname );
+  if ( isset( $authorized['error'] ) )
+  {
+    unset( $_SESSION['cluster'] );
+    return array( 'error' => $authorized['error'] );
+  }
+  $GLOBALS['dispatch_intake_submitter'] = $authorized['submitterID'];
   unset( $input['cluster'] );
   $checksum = hash( 'sha256', json_encode( $input ) );
   $GLOBALS['dispatch_intake_pool'] = $_SESSION['cluster']['shortname'];
@@ -116,7 +149,7 @@ function dispatch_intake_add( $link, $dbname, $HPCAnalysisRequestID, $filename )
     'stageName'            => $is_cli ? 'autoflow' : 'interactive',
     'parentBatchKey'       => dispatch_intake_batch_key( $dbname, $_SESSION['loginID'], $nonce ),
     'batchSealed'          => 0,
-    'submitterID'          => $_SESSION['loginID'],
+    'submitterID'          => $GLOBALS['dispatch_intake_submitter'] ?? $_SESSION['loginID'],
     'investigatorID'       => $_SESSION['id'],
     'pool'                 => $_SESSION['cluster']['shortname'],
     'inputRef'             => $filename,
