@@ -6,6 +6,10 @@
  * for the configuration surface: the versioned base, per-instance overlays,
  * the compatibility shims, credentials, and the deployment globals whose keys
  * moved. It writes nothing, connects to no cluster, and prints no secret.
+ * It also scans the web root for backup copies of the files that hold
+ * credentials (config.php~, global_config.php.bak, an .ini.orig, ...), which
+ * the web server sends as plain text, and checks that Apache refuses
+ * backup file names there.
  *
  * Exit status: 0 when nothing failed (warnings allowed), 1 when any check
  * failed, 2 when the check tool could not run at all.
@@ -19,6 +23,10 @@
  *   --instance=NAME           check only this instance; repeatable
  *   --dbinst-root=PATH        where instance checkouts live, for the
  *                             unmigrated-instance scan
+ *   --web-root=PATH           the web server's document root, scanned for
+ *                             backup copies of credential files; default: the
+ *                             directory above the dbinst root (uslims3) or
+ *                             above common/
  *   --deep                    also open each database with its real credentials
  *   --quiet                   print only WARN and FAIL lines
  *   --help                    print this text
@@ -366,7 +374,7 @@ function check_base_placeholder_fields( array $base_values )
 
 $options = getopt( '', array(
   'config-root::', 'credentials-file::', 'global-config::',
-  'instance::', 'dbinst-root::', 'deep', 'quiet', 'help'
+  'instance::', 'dbinst-root::', 'web-root::', 'deep', 'quiet', 'help'
 ) );
 
 if ( isset( $options[ 'help' ] ) )
@@ -562,22 +570,277 @@ else
                       . posix_geteuid() : 'an unknown uid' ) );
 }
 
-/* Report filenames only, since copies may contain database credentials. */
+/* ---------------------------------------------------- credential backups */
+
+/*
+ * Whether a file name is a backup copy of a file that holds credentials:
+ * config.php (global_config.php, listen-config.php and an instance's
+ * <instance>.config.php.legacy-<time> too) or an .ini file. 'served' when the
+ * web server sends it as plain text, 'executed' when the name still ends in a
+ * PHP extension, so PHP runs it instead, and '' for any other name, the live
+ * files and the shipped .template files included.
+ *
+ * A backup name is the file's name with anything after it (~, .bak, .orig,
+ * .save, .swp, a date, a number, emacs' .~1~), or an editor's autosave
+ * (#config.php#) or swap file (.config.php.swp) of one. dbutils'
+ * webroot_backups.php has the same rule for the tool that moves these copies
+ * out of the web root; keep the two in step.
+ */
+function check_credential_backup_kind( $name )
+{
+  $name       = (string) $name;
+  $credential = 'config\.php|\.ini(?![a-z0-9])';
+
+  if ( preg_match( '/^#(.+)#$/s', $name, $m ) || preg_match( '/^\.(.+)\.sw[a-p]$/is', $name, $m ) )
+    return preg_match( "/$credential/i", $m[ 1 ] ) ? 'served' : '';
+
+  /* The live file has nothing after its name. */
+  if ( !preg_match( "/($credential)(.+)$/is", $name, $m ) )
+    return '';
+  if ( strcasecmp( $m[ 2 ], '.template' ) === 0
+       || strcasecmp( $name, 'config.php.base-overlay-candidate' ) === 0 )
+    return '';
+
+  return preg_match( '/\.(php|phar|phtml)$/i', $name ) ? 'executed' : 'served';
+}
+
+/*
+ * Run a command: its standard output, standard error and exit status. Both
+ * pipes are read as they fill, so neither blocks the command.
+ */
+function check_run( $command )
+{
+  $process = proc_open( $command, array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
+  if ( !is_resource( $process ) )
+    return array( '', "could not run $command", -1 );
+
+  $text = array( 1 => '', 2 => '' );
+  $open = array( 1 => $pipes[ 1 ], 2 => $pipes[ 2 ] );
+  while ( $open )
+  {
+    $read  = array_values( $open );
+    $write = null;
+    $error = null;
+    if ( stream_select( $read, $write, $error, null ) === false )
+      break;
+    foreach ( $read as $stream )
+    {
+      $fd    = array_search( $stream, $open, true );
+      $chunk = fread( $stream, 65536 );
+      if ( $chunk !== false && $chunk !== '' )
+        $text[ $fd ] .= $chunk;
+      elseif ( feof( $stream ) )
+      {
+        fclose( $stream );
+        unset( $open[ $fd ] );
+      }
+    }
+  }
+  foreach ( $open as $stream )
+    fclose( $stream );
+
+  return array( $text[ 1 ], $text[ 2 ], proc_close( $process ) );
+}
+
+function check_not_root()
+{
+  return function_exists( 'posix_geteuid' ) && posix_geteuid() !== 0;
+}
+
+/*
+ * The backup copies of credential files under $root that the web server sends
+ * as plain text, sorted. $errors gets find's complaints, such as a directory
+ * this account cannot read. find rather than a PHP directory walk: it tells
+ * files from directories by the directory entries alone, so a web root with a
+ * large data directory is scanned without a stat of every file in it. It does
+ * not follow links to directories, and skips .git directories.
+ */
+function check_webroot_credential_backups( $root, &$errors = null )
+{
+  list( $out, $err, $rc ) = check_run(
+      'find -H ' . escapeshellarg( $root )
+    . ' -type d -name .git -prune -o \( -type f -o -type l \)'
+    . " \\( -iname '*config.php?*' -o -iname '*.ini?*' -o -name '#*#' -o -iname '.*.sw?' \\) -print0" );
+
+  $errors = array();
+  if ( $rc !== 0 )
+  {
+    $errors = array_values( array_filter( array_map( 'trim', explode( "\n", $err ) ), 'strlen' ) );
+    if ( !$errors )
+      $errors = array( "find exited with status $rc" );
+  }
+
+  $found = array();
+  foreach ( explode( "\0", $out ) as $path )
+    if ( $path !== '' && check_credential_backup_kind( basename( $path ) ) === 'served' && is_file( $path ) )
+      $found[] = $path;
+  sort( $found );
+  return $found;
+}
+
+$GLOBALS[ 'check_backups_reported' ] = array();
+
+/*
+ * One FAIL for each backup copy, under one name that uslims_upgrade.php's last
+ * step recognizes. The path only, never the contents.
+ */
+function check_credential_backup_fail( $path )
+{
+  $real = realpath( dirname( $path ) );
+  $key  = ( $real === false ? dirname( $path ) : $real ) . '/' . basename( $path );
+  if ( isset( $GLOBALS[ 'check_backups_reported' ][ $key ] ) )
+    return;
+  $GLOBALS[ 'check_backups_reported' ][ $key ] = true;
+  check_fail( 'no credential backups in the web root', $path );
+}
+
+/* An unnumbered line under the report's last check, such as what to do about it. */
+function check_hint( $text )
+{
+  if ( $GLOBALS[ 'check_quiet' ] && $GLOBALS[ 'check_section' ] !== '' )
+  {
+    echo "\n== " . $GLOBALS[ 'check_section' ] . "\n";
+    $GLOBALS[ 'check_section' ] = '';
+  }
+  echo '         ' . str_replace( "\n", "\n         ", wordwrap( $text, 70 ) ) . "\n";
+}
+
+/* An Apache argument without its quotes. */
+function check_apache_unquote( $arg )
+{
+  $arg = trim( (string) $arg );
+  if ( strlen( $arg ) >= 2 && ( $arg[ 0 ] === '"' || $arg[ 0 ] === "'" ) && substr( $arg, -1 ) === $arg[ 0 ] )
+    return substr( $arg, 1, -1 );
+  return $arg;
+}
+
+/*
+ * Whether a <FilesMatch> expression matches the backup names (editors' ~ and #
+ * files, .bak, .orig, .save, .swp) and no ordinary file.
+ */
+function check_apache_regex_refuses_backups( $regex )
+{
+  $pattern = "\x01" . $regex . "\x01";
+  foreach ( array( 'config.php~', '#config.php#', '#config.php', 'config.php#', 'config.php.bak',
+                   'config.php.orig', 'config.php.save', '.config.php.swp' ) as $name )
+    if ( @preg_match( $pattern, $name ) !== 1 )
+      return false;
+  foreach ( array( 'config.php', 'index.php', 'style.css' ) as $name )
+    if ( @preg_match( $pattern, $name ) !== 0 )
+      return false;
+  return true;
+}
+
+/*
+ * Whether the sections around a rule ($stack, outermost first) let it apply to
+ * $web_root: none, or a <Directory> at or above it. <VirtualHost>, <IfModule>
+ * and the like are taken to apply.
+ */
+function check_apache_sections_cover( array $stack, $web_root )
+{
+  foreach ( $stack as $section )
+  {
+    list( $tag, $arg ) = $section;
+    if ( $tag === 'directory' || $tag === 'directorymatch' )
+    {
+      $arg = check_apache_unquote( $arg );
+      if ( $tag === 'directorymatch' || preg_match( '/^~\s*(.+)$/', $arg, $m ) )
+      {
+        $regex = $tag === 'directorymatch' ? $arg : check_apache_unquote( $m[ 1 ] );
+        if ( @preg_match( "\x01" . $regex . "\x01", $web_root ) !== 1 )
+          return false;
+        continue;
+      }
+      $dir = rtrim( $arg, '/' );
+      if ( $dir !== '' && $dir !== $web_root && strpos( $web_root . '/', $dir . '/' ) !== 0
+           && !fnmatch( $dir, $web_root, FNM_PATHNAME ) )
+        return false;
+    }
+    elseif ( in_array( $tag, array( 'location', 'locationmatch', 'files', 'filesmatch' ), true ) )
+      return false;
+  }
+  return true;
+}
+
+/*
+ * Whether an Apache configuration file refuses the backup names under
+ * $web_root: a <FilesMatch> (or <Files ~>) section whose expression matches
+ * them, holding Require all denied (or 2.2's Deny from all), inside no
+ * <Directory> that leaves the web root out.
+ */
+function check_apache_denies_backup_names( $contents, $web_root )
+{
+  $text  = preg_replace( '/\\\\\r?\n/', ' ', (string) $contents );
+  $stack = array();
+  $rule  = null;
+  foreach ( preg_split( '/\r?\n/', $text ) as $line )
+  {
+    $line = trim( $line );
+    if ( $line === '' || $line[ 0 ] === '#' )
+      continue;
+
+    if ( preg_match( '#^</\s*[\w:]+\s*>#', $line ) )
+    {
+      $closed = array_pop( $stack );
+      if ( $rule !== null && $closed !== null && in_array( $closed[ 0 ], array( 'files', 'filesmatch' ), true ) )
+      {
+        if ( $rule[ 'denied' ] && check_apache_regex_refuses_backups( $rule[ 'regex' ] )
+             && check_apache_sections_cover( $stack, $web_root ) )
+          return true;
+        $rule = null;
+      }
+      continue;
+    }
+
+    if ( preg_match( '#^<\s*([\w:]+)(?:\s+(.*?))?\s*>$#', $line, $m ) )
+    {
+      $tag     = strtolower( $m[ 1 ] );
+      $arg     = isset( $m[ 2 ] ) ? $m[ 2 ] : '';
+      $stack[] = array( $tag, $arg );
+      if ( $tag === 'filesmatch' )
+        $rule = array( 'regex' => check_apache_unquote( $arg ), 'denied' => false );
+      elseif ( $tag === 'files' && preg_match( '/^~\s*(.+)$/', trim( $arg ), $f ) )
+        $rule = array( 'regex' => check_apache_unquote( $f[ 1 ] ), 'denied' => false );
+      continue;
+    }
+
+    if ( $rule !== null && preg_match( '/^(Require\s+all\s+denied|Deny\s+from\s+all)\b/i', $line ) )
+      $rule[ 'denied' ] = true;
+  }
+  return false;
+}
+
+/*
+ * The credential files' copies in one instance docroot. Each one the web
+ * server sends as text is a FAIL. One whose name still ends in .php, which PHP
+ * runs instead, is a WARN, as before: it belongs outside the web root too.
+ * Paths only, never contents.
+ */
 function check_docroot_config_copies( $dir, $instance, $config_root )
 {
-  $dir = rtrim( $dir, '/' );
-  $copies = array_values( array_filter( array_merge(
-    glob( $dir . '/' . $instance . '.config.php.legacy-*' ) ?: array(),
-    glob( $dir . '/config.php?*' ) ?: array()
-  ), function ( $path ) {
-    return !in_array( basename( $path ),
-                      array( 'config.php.template', 'config.php.base-overlay-candidate' ), true );
-  } ) );
+  $dir      = rtrim( $dir, '/' );
+  $served   = array();
+  $executed = array();
+  foreach ( @scandir( $dir ) ?: array() as $name )
+  {
+    $path = "$dir/$name";
+    if ( !is_file( $path ) )
+      continue;
+    $kind = check_credential_backup_kind( $name );
+    if ( $kind === 'served' )
+      $served[] = $path;
+    elseif ( $kind === 'executed' )
+      $executed[] = $path;
+  }
+
+  foreach ( $served as $path )
+    check_credential_backup_fail( $path );
+
   $label = "$instance docroot has no config.php copies";
-  if ( $copies )
-    check_warn( $label, count( $copies ) . ' found, e.g. ' . $copies[0]
+  if ( $executed )
+    check_warn( $label, count( $executed ) . ' found, e.g. ' . $executed[0]
                 . ' -- move them under ' . $config_root . '/instances, outside the web root' );
-  else
+  elseif ( !$served )
     check_pass( $label );
 }
 
@@ -1041,6 +1304,104 @@ else
         ? check_pass( 'breaker directory creatable', "parent $parent is writable" )
         : check_fail( 'breaker directory creatable',
                       "$breaker is absent and $parent is not writable" );
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ web root */
+
+/*
+ * Apache's PHP handler runs only names that end in .php, so a config.php~ or a
+ * global_config.php.bak is sent as plain text, credentials and all. The whole
+ * web root is scanned, not only the instance docroots above: common/ holds
+ * global_config.php and the Airavata bridge's .ini, and an operator can leave
+ * a copy anywhere.
+ */
+check_section( 'Web root' );
+
+$web_root = '';
+$candidates = array();
+if ( isset( $options[ 'web-root' ] ) )
+  $candidates[] = rtrim( $options[ 'web-root' ], '/' );
+else
+{
+  if ( $dbinst_root !== '' && basename( $dbinst_root ) === 'uslims3' )
+    $candidates[] = dirname( $dbinst_root );
+  if ( $global_config !== '' && is_file( $global_config ) )
+    $candidates[] = dirname( dirname( $global_config ) );
+  array_push( $candidates, '/srv/www/htdocs', '/var/www/html' );
+}
+foreach ( $candidates as $candidate )
+  if ( $candidate !== '' && is_dir( $candidate ) ) { $web_root = $candidate; break; }
+
+if ( $web_root === '' )
+  check_warn( 'web root located', 'pass --web-root=PATH to scan it for backups of credential files' );
+else
+{
+  check_pass( 'web root located', $web_root );
+
+  foreach ( check_webroot_credential_backups( $web_root, $scan_errors ) as $path )
+    check_credential_backup_fail( $path );
+
+  if ( $scan_errors )
+    check_warn( 'web root scanned completely', count( $scan_errors ) . ' error(s), e.g. ' . $scan_errors[ 0 ]
+                . ( check_not_root() ? '; run as root' : '' ) );
+  elseif ( !$GLOBALS[ 'check_backups_reported' ] )
+    check_pass( 'no credential backups in the web root', $web_root );
+}
+
+if ( $GLOBALS[ 'check_backups_reported' ] )
+  check_hint( 'The web server sends each backup above as plain text. Move them out of the web root, into a '
+              . "directory only root can read, with dbutils' uslims_webroot_backups.php --apply." );
+
+/*
+ * The scan finds the copies there are now; a rule in Apache keeps the next one
+ * from being served. uslims_upgrade.php step 7 installs lims-deny-backups.conf,
+ * which refuses names ending in ~, .bak, .orig, .save or .swp, or starting or
+ * ending with #, under the web root; any file Apache loads with such a rule
+ * counts. Apache's own list of the files it loads needs root where only root
+ * can read the TLS key. A WARN, not a FAIL: a web server set up another way
+ * may refuse them where this cannot see.
+ */
+if ( $web_root !== '' )
+{
+  $label  = 'web server refuses backup file names';
+  $apache = '';
+  foreach ( array( '/usr/sbin/httpd', '/usr/bin/httpd', '/usr/sbin/apache2ctl' ) as $candidate )
+    if ( is_executable( $candidate ) ) { $apache = $candidate; break; }
+
+  if ( $apache === '' )
+    check_warn( $label, "no Apache here (httpd, apache2ctl); confirm the web server refuses names ending in ~ under $web_root" );
+  else
+  {
+    list( $dump, $dump_err, $dump_rc ) = check_run( escapeshellarg( $apache ) . ' -t -D DUMP_INCLUDES' );
+    if ( $dump_rc !== 0 )
+      check_warn( $label, "could not read Apache's configuration: "
+                  . strtok( trim( $dump_err !== '' ? $dump_err : $dump ) . "\n", "\n" )
+                  . ( check_not_root() ? ' (run as root)' : '' ) );
+    else
+    {
+      $rule_file = '';
+      $unread    = 0;
+      foreach ( explode( "\n", $dump ) as $line )
+      {
+        if ( !preg_match( '#^\s*\(\S+\)\s+(/\S+)#', $line, $m ) )
+          continue;
+        $contents = @file_get_contents( $m[ 1 ] );
+        if ( $contents === false )
+          $unread++;
+        elseif ( check_apache_denies_backup_names( $contents, $web_root ) )
+        {
+          $rule_file = $m[ 1 ];
+          break;
+        }
+      }
+      $rule_file !== ''
+        ? check_pass( $label, $rule_file )
+        : check_warn( $label, "no file Apache loads refuses names ending in ~, .bak, .orig, .save or .swp, or starting"
+                      . " or ending with #, under $web_root"
+                      . ( $unread ? " ($unread could not be read" . ( check_not_root() ? '; run as root' : '' ) . ')' : '' )
+                      . '; uslims_upgrade.php step 7 installs lims-deny-backups.conf' );
     }
   }
 }
