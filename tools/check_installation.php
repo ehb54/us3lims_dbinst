@@ -926,12 +926,17 @@ function check_apache_logical_lines( $contents )
   $lines   = preg_split( '/\r?\n/', (string) $contents );
   $count   = count( $lines );
   $logical = array();
-  for ( $k = 0; $k < $count; )
+  $k       = 0;
+  while ( $k < $count )
   {
     $first = $k + 1;
-    $line  = $lines[ $k++ ];
+    $line  = $lines[ $k ];
+    $k++;
     while ( substr( $line, -1 ) === '\\' && $k < $count )
-      $line = substr( $line, 0, -1 ) . ' ' . $lines[ $k++ ];
+    {
+      $line = substr( $line, 0, -1 ) . ' ' . $lines[ $k ];
+      $k++;
+    }
     $line = trim( $line );
     if ( $line !== '' && $line[ 0 ] !== '#' )
       $logical[] = array( $first, $k, $line );
