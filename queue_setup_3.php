@@ -179,7 +179,8 @@ include 'config.php';
 include 'db.php';
 
 // Start displaying page
-$page_title = "Queue Setup (completed)";
+$has_requests = ! empty( $_SESSION['request'] );
+$page_title = $has_requests ? 'Choose an analysis method' : 'Queue setup';
 $css = 'css/queue_setup.css?v=524ac2f03a99';
 include 'header.php';
 
@@ -187,11 +188,11 @@ include 'header.php';
 <!-- Begin page content -->
 <div id='content' class='workflow-page'>
 
-  <h1 class="title">Queue Setup (completed)</h1>
+  <h1 class="title"><?php echo $page_title; ?></h1>
 
 <?php
 
-if ( isset( $_SESSION['request'] ) && sizeof( $_SESSION['request'] ) > 0 )
+if ( $has_requests )
 {
   $out_text = "";
   foreach ( $_SESSION['request'] as $removeID => $cellinfo )
@@ -309,17 +310,10 @@ HTML;
   }
 
   echo <<<HTML
-  <h4>Select data flow and analysis types</h4>
-
   <div>
   $multiset_notes
 
   <form action="queue_setup_2.php" method="post">
-
-  <p class='action-group'><input type='button' value='Select Different Experiment'
-            class='onclick-window-location-arg' data-arg='queue_setup_1.php' > 
-
-     <input type="submit" name='setup_2' value="Edit Profile Information"/></p>
 
   <div class="action-grid">
      <input type="button" value="Setup 2DSA Control"
@@ -334,6 +328,11 @@ HTML;
             class='onclick-window-location-arg' data-arg='PCSA_1.php' > 
 
   </div>
+  <p class='action-group revision-actions'><input type='button' value='Select Different Experiment'
+            class='onclick-window-location-arg' data-arg='queue_setup_1.php' >
+
+     <input type="submit" name='setup_2' value="Edit Profile Information"/></p>
+
   <p class="action-group"><input type="button" value="Clear Queue"
             class='action-danger onclick-window-location-arg' data-arg="{$_SERVER['PHP_SELF']}?clear=clear" ></p>
 

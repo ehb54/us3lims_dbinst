@@ -733,6 +733,7 @@ function showClusters()
 
 HTML;
 
+    $visible_rows = 0;
     $checked  = " checked='checked'";      // check the first one
     $gamcnms  = "";
     $ngamc    = 0;
@@ -744,7 +745,7 @@ HTML;
         $disabled = ( $cluster->status == 'down' ) ? " disabled='disabled'" : "";
         $disabled = ( $cluster->status == 'draining' ) ? " disabled='disabled'" : $disabled;
         $clload   = "<td>n/a</td>";
-	$health = htmlspecialchars( (string) $cluster->status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+        $health = htmlspecialchars( (string) $cluster->status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
         $status_label = "<span class='cluster-status $health'>$health</span>";
         $clstat   = "<td>$status_label</td>";
 
@@ -794,6 +795,7 @@ HTML;
           $clstat   = "<td class='text-darkviolet'>$status_label</td>";
         }
 
+        ++$visible_rows;
         $clname = $cluster->name;
         if ( preg_match( '/-gamc/', $cluster->short_name ) )
         {  // Keep track of "-gamc" type names
@@ -816,6 +818,8 @@ HTML;
            $checked = "";
       }
     }
+    if ( $visible_rows === 0 )
+      $text .= "<tr><td colspan='5'>No clusters are listed for this account.</td></tr>";
     $mctext = "";
     if ( $ngamc > 0 )
     {  // Add note about choosing "-gamc" cluster

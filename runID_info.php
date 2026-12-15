@@ -108,7 +108,8 @@ function experiment_select( $link, $select_name, $current_ID = NULL )
   if ( mysqli_num_rows( $result ) == 0 ) return "";
 
   $text = "<form action='{$_SERVER['PHP_SELF']}' method='get'>\n" .
-          "  <select class='onchange-form-submit' name='$select_name' size='1'>\n" .
+          "  <label class='field-label' for='$select_name'>Run ID</label>\n" .
+          "  <select class='onchange-form-submit identifier-select' id='$select_name' name='$select_name' size='1'>\n" .
           "    <option value=-1>Please select...</option>\n";
   while ( list( $experimentID, $runID, $lname ) = mysqli_fetch_array( $result ) )
   {
@@ -800,6 +801,7 @@ HTML;
     {
       $in_queue++;
       list( $cluster, $db, $status, $msg, $time ) = mysqli_fetch_array( $result );
+      $status_label = job_status_label( $status );
       $text .= <<<HTML
       <tr><td>$gfacID</td>
           <td>$cluster</td>

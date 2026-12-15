@@ -250,7 +250,7 @@ function get_experiment_text($link)
             or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   $experiment_list = "<select id='expIDs' name='expIDs[]' multiple='multiple' size='15' " .
-                     "  class='onchange-form-submit' >\n" .
+                     "  class='onchange-form-submit identifier-select' >\n" .
                      "  <option value='null'>run ID not selected...</option>\n";
 
   while ( list( $expID, $udate, $runID, $label ) = mysqli_fetch_array( $result ) )

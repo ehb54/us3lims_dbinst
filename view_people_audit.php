@@ -637,7 +637,7 @@ function render_list( $link, $f_actor, $f_action, $f_person_id, $f_date_from, $f
 
   if ( $total === 0 )
   {
-    echo "<p class='message'>No audit records match the current filters.</p>\n";
+    echo "<p class='empty-result'>No audit records match the current filters.</p>\n";
     return;
   }
 

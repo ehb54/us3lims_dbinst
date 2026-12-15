@@ -19,14 +19,14 @@ include 'lib/utility.php';
 
 // Start displaying page
 $page_title = 'Supporting Files';
-$css = 'css/supporting_files.css?v=0da80698c9a4';
+$css = 'css/supporting_files.css?v=b2b2e2aa24f9';
 $js = 'js/supporting_files.js';
 include 'header.php';
 
 echo <<< HTML
 <!-- Begin page content -->
+<div id="content">
 <div id="sf_content">
-  <div class='clear-both'></div>
 
   <h1 class="title">Supporting Files</h1>
   <div id="sf_navbar" class="sf_item">
@@ -102,6 +102,7 @@ echo <<< HTML
     <textarea id="txt_viewer" rows="20" cols="100" readonly></textarea>
   </div>
 
+</div>
 </div>
 
 <script src='js/supporting_files_setup.js' type='text/javascript'></script>
