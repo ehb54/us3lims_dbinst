@@ -967,7 +967,7 @@ echo<<<HTML
         <input type='submit' name='edit' value='Edit' /></div></th></tr>
     </thead>
     <tfoot>
-      <tr><td colspan='2'>Jump to: $nav_listbox
+      <tr><td colspan='2'><label class='field-pair'>Jump to: $nav_listbox</label>
                           <input type='submit' name='prior' value='&lt;' />
                           <input type='submit' name='next' value='&gt;' />
                           <input type='submit' name='new' value='New' />
@@ -1169,8 +1169,8 @@ function edit_record($link, $override = null)
   $advancelevel_text = advancelevel_select( $advancelevel );
   $activated_chk     = ( $row['activated'] == 1 )        ? " checked='checked'" : "";
   $acct_enabled_chk  = ( $row['account_enabled'] == 1 )  ? " checked='checked'" : "";
-  $activated_text    = "<label><input type='checkbox' name='activated'$activated_chk /> Activated</label>";
-  $acct_enabled_text = "<label><input type='checkbox' name='account_enabled'$acct_enabled_chk /> Enabled</label>";
+  $activated_text    = "<label class='field-pair'><input type='checkbox' name='activated'$activated_chk /> Activated</label>";
+  $acct_enabled_text = "<label class='field-pair'><input type='checkbox' name='account_enabled'$acct_enabled_chk /> Enabled</label>";
 
   // Figure out checks for cluster authorizations
   foreach ( $clusters as $cluster )

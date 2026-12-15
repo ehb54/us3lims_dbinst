@@ -767,22 +767,22 @@ echo <<<HTML
 <form method='get' action='$self' class='audit-filter'>
   <table class='noborder'>
     <tr>
-      <th>User:</th>
-      <td><select name='person_id'>$subject_options</select></td>
-      <th>Changed by (ID/email/name):</th>
-      <td><input type='text' name='actor' value='$v_actor' size='30' /></td>
+      <th><label for='audit-person_id'>User:</label></th>
+      <td><select name='person_id' id='audit-person_id'>$subject_options</select></td>
+      <th><label for='audit-actor'>Changed by (ID/email/name):</label></th>
+      <td><input type='text' name='actor' id='audit-actor' value='$v_actor' size='30' /></td>
     </tr>
     <tr>
-      <th>Action:</th>
-      <td><select name='action'>$action_options</select></td>
-      <th>Changed field:</th>
-      <td><select name='changed_field'>$field_options</select></td>
+      <th><label for='audit-action'>Action:</label></th>
+      <td><select name='action' id='audit-action'>$action_options</select></td>
+      <th><label for='audit-changed_field'>Changed field:</label></th>
+      <td><select name='changed_field' id='audit-changed_field'>$field_options</select></td>
     </tr>
     <tr>
-      <th>Date from (UTC):</th>
-      <td><input type='text' name='date_from' value='$v_date_from' size='12' placeholder='YYYY-MM-DD' /></td>
-      <th>Date to (UTC):</th>
-      <td><input type='text' name='date_to' value='$v_date_to' size='12' placeholder='YYYY-MM-DD' /></td>
+      <th><label for='audit-date_from'>Date from (UTC):</label></th>
+      <td><input type='text' name='date_from' id='audit-date_from' value='$v_date_from' size='12' placeholder='YYYY-MM-DD' /></td>
+      <th><label for='audit-date_to'>Date to (UTC):</label></th>
+      <td><input type='text' name='date_to' id='audit-date_to' value='$v_date_to' size='12' placeholder='YYYY-MM-DD' /></td>
     </tr>
     <tr>
       <td colspan='4'>

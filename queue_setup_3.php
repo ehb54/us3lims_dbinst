@@ -236,17 +236,17 @@ HTML;
           select one of the options below before proceeding.
 
           <table cellspacing='0' cellpadding='3px'>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='separate'$separate_checked
                          class='onclick-form-submit' >
                          Proceed as separate jobs</label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='global'$global_checked
                          class='onclick-form-submit' >
                          Proceed as a global fit</label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='composite'$composite_checked
                          class='onclick-form-submit' >
@@ -258,13 +258,13 @@ HTML;
           Alternatively, you may choose to review each cell and
           modify Advanced Controls on a cell-by-cell basis.
           <table cellspacing='0' cellpadding='3px'>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='advanced_review'
                          value='adv_disabled'$adv_disabled_cked
                          class='onclick-form-submit' >
                          Apply controls to all datasets
                   </label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='advanced_review'
                          value='adv_enabled'$adv_enabled_cked
                          class='onclick-form-submit' >
@@ -291,12 +291,12 @@ HTML;
           select one of the options below before proceeding.
 
           <table cellspacing='0' cellpadding='3px'>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='separate'$separate_checked
                          class='onclick-form-submit' >
                          Proceed as separate jobs</label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='global'$global_checked
                          class='onclick-form-submit' >

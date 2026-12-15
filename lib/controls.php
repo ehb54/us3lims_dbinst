@@ -16,16 +16,16 @@ echo<<<HTML
         <legend>Monte Carlo Iterations</legend>
         <div class='newslider' id='montecarlo-slider'></div>
         <br />
-        Value:   <input name='mc_iterations' type='number'
+        <label class="field-pair">Value: <input name='mc_iterations' type='number'
                         id='mc_iterations'
                         size='12'
-                        value='1' />
-        Minimum: <input id="montecarlo-min"
+                        value='1' /></label>
+        <label class="field-pair">Minimum: <input id="montecarlo-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="montecarlo-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="montecarlo-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -93,12 +93,11 @@ function PMGC_option()
         <table class='noborder' >
         <tr><td>
 
-        <input type='checkbox' name='PMGC_enable' id='PMGC_enable' /> 
-          Use Parallel Threads
+        <label class="field-pair"><input type='checkbox' name='PMGC_enable' id='PMGC_enable' /> Use Parallel Threads</label>
         <br/>
         <fieldset name='PMGC_count' id='PMGC_count' class='d-none'>
-          <legend>Threads</legend>
-            <select name="req_mgroupcount" id='req_mgroupcount'>
+          <legend id='req_mgroupcount-legend'>Threads</legend>
+            <select name="req_mgroupcount" aria-labelledby='req_mgroupcount-legend' id='req_mgroupcount'>
               <option value='1' selected='selected'>1</option>
               <option value='2'>2</option>
               <option value='3'>3</option>
@@ -129,16 +128,16 @@ echo<<<HTML
         <legend>Simulation Points</legend>
         <div class='newslider' id='simpoints-slider'></div>
         <br />
-        Value:   <input name='simpoints-value' type='number'
+        <label class="field-pair">Value: <input name='simpoints-value' type='number'
                         id='simpoints-value'
                         size='12'
-                        value='200' />
-        Minimum: <input id="simpoints-min"
+                        value='200' /></label>
+        <label class="field-pair">Minimum: <input id="simpoints-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="simpoints-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="simpoints-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -151,16 +150,16 @@ echo<<<HTML
         <legend>Band Loading Volume</legend>
         <div class='newslider' id='band_volume-slider'></div>
         <br />
-        Value:   <input name='band_volume-value' type='number' step='any'
+        <label class="field-pair">Value: <input name='band_volume-value' type='number' step='any'
                         id='band_volume-value'
                         size='12'
-                        value='0.015' />
-        Minimum: <input id="band_volume-min"
+                        value='0.015' /></label>
+        <label class="field-pair">Minimum: <input id="band_volume-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="band_volume-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="band_volume-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -170,8 +169,8 @@ function radial_grid_input()
 {
 echo<<<HTML
       <fieldset class='option_value'>
-        <legend>Radial Grid</legend>
-          <select name="radial_grid">
+        <legend id='radial_grid-legend'>Radial Grid</legend>
+          <select name="radial_grid" aria-labelledby='radial_grid-legend'>
             <option value="0" selected="selected">ASTFEM</option>
             <option value="1">Claverie</option>
             <option value="2">Moving hat</option>
@@ -186,10 +185,10 @@ function time_grid_input()
 echo<<<HTML
         <fieldset class='option_value'>
           <legend>Time Grid</legend>
-          <input type="radio" name="time_grid"  size='5'
-                      value="1" checked='checked' /> ASTFEM<br/>
-          <input type="radio" name="time_grid"  size='5'
-                      value="0" /> Constant<br/>
+          <label class="field-pair"><input type="radio" name="time_grid"  size='5'
+                      value="1" checked='checked' /> ASTFEM</label><br/>
+          <label class="field-pair"><input type="radio" name="time_grid"  size='5'
+                      value="0" /> Constant</label><br/>
         </fieldset>
 HTML;
 }
@@ -200,31 +199,30 @@ function debug_option()
 echo<<<HTML
       <fieldset class='option_value'>
         <legend>Debug Options</legend>
-        <input type='checkbox' name='debug_timings' id='debug_timings'/> 
-          Debug Timings
+        <label class="field-pair"><input type='checkbox' name='debug_timings' id='debug_timings'/> Debug Timings</label>
         <br/>
         <fieldset>
           <legend>Debug Level</legend>
           <div class="newslider" id="debug_level-slider"></div>
           <br/>
-          Value:   <input name='debug_level-value' type='number'
+          <label class="field-pair">Value: <input name='debug_level-value' type='number'
                           id='debug_level-value'
                           size='3'
-                          value='0' />
-          Minimum: <input id='debug_level-min'
+                          value='0' /></label>
+          <label class="field-pair">Minimum: <input id='debug_level-min'
                           size='3'
-                          disabled='disabled' />
-          Maximum: <input id='debug_level-max'
+                          disabled='disabled' /></label>
+          <label class="field-pair">Maximum: <input id='debug_level-max'
                           size='3'
-                          disabled='disabled' />
+                          disabled='disabled' /></label>
 
         </fieldset>
         <fieldset>
           <legend>Debug Text</legend>
-          Value:   <input name='debug_text-value' 
+          <label class="field-pair">Value: <input name='debug_text-value'
                           id='debug_text-value'
                           size='24'
-                          value='' />
+                          value='' /></label>
         </fieldset>
       </fieldset>
 HTML;
@@ -284,9 +282,9 @@ function s_grid_points()
 echo<<<HTML
     <fieldset class='option_value'>
        <legend>S-Value Resolution</legend>
-       <input type="number" step="any" value="1" name="s_value_min"/> S-Value Minimum<br/>
-       <input type="number" step="any" value="10" name="s_value_max"/> S-Value Maximum<br/>
-       <input type="number" step="any" value="64" name="s_grid_points"/> S-Value Resolution (total grid points)<br/>
+       <label class="field-pair"><input type="number" step="any" value="1" name="s_value_min"/> S-Value Minimum</label><br/>
+       <label class="field-pair"><input type="number" step="any" value="10" name="s_value_max"/> S-Value Maximum</label><br/>
+       <label class="field-pair"><input type="number" step="any" value="64" name="s_grid_points"/> S-Value Resolution (total grid points)</label><br/>
     </fieldset>
 HTML;
 }
@@ -297,13 +295,13 @@ function mw_constraint()
 echo<<<HTML
     <fieldset class='option_value' id='mw_constraints'>
        <legend>Molecular Weight Constraints</legend>
-       <input type="number" step="any" value="100" name="mw_value_min"/> Molecular Weight Minimum (Daltons)<br/>
-       <input type="number" step="any" value="1000" name="mw_value_max"/> Molecular Weight Maximum (Daltons)<br/>
-       <input type="number" step="any" value="10" name="grid_res"/> Grid Resolution<br/>
-       <input type="number" step="any" value="4" name="oligomer" id="largest_oligomer"
-               class='onchange-generate-oligomer-string'/> Largest Oligomer<br/>
-       <input type='checkbox' name='selectmonomer' value='1' id='selectmonomer'
-               class='onchange-generate-oligomer-string'/> Select Individual Monomers
+       <label class="field-pair"><input type="number" step="any" value="100" name="mw_value_min"/> Molecular Weight Minimum (Daltons)</label><br/>
+       <label class="field-pair"><input type="number" step="any" value="1000" name="mw_value_max"/> Molecular Weight Maximum (Daltons)</label><br/>
+       <label class="field-pair"><input type="number" step="any" value="10" name="grid_res"/> Grid Resolution</label><br/>
+       <label class="field-pair"><input type="number" step="any" value="4" name="oligomer" id="largest_oligomer"
+               class='onchange-generate-oligomer-string'/> Largest Oligomer</label><br/>
+       <label class="field-pair"><input type='checkbox' name='selectmonomer' value='1' id='selectmonomer'
+               class='onchange-generate-oligomer-string'/> Select Individual Monomers</label>
     </fieldset>
 HTML;
 }
@@ -314,9 +312,9 @@ function ff0_grid_points()
 echo<<<HTML
     <fieldset class='option_value'>
       <legend>f/f0 Resolution</legend>
-      <input type="number" step="any" value="1" name="ff0_min"/> f/f0 Minimum<br/>
-      <input type="number" step="any" value="4" name="ff0_max"/> f/f0 Maximum<br/>
-      <input type="number" step="any" value="64" name="ff0_grid_points"/> f/f0 Resolution (total grid points)<br/>
+      <label class="field-pair"><input type="number" step="any" value="1" name="ff0_min"/> f/f0 Minimum</label><br/>
+      <label class="field-pair"><input type="number" step="any" value="4" name="ff0_max"/> f/f0 Maximum</label><br/>
+      <label class="field-pair"><input type="number" step="any" value="64" name="ff0_grid_points"/> f/f0 Resolution (total grid points)</label><br/>
     </fieldset>
 HTML;
 }
@@ -362,8 +360,8 @@ HTML;
  
 echo<<<HTML
       <fieldset class='option_value'>
-        <legend>Custom Grid Model</legend>
-          <select name="CG_modelID">
+        <legend id='CG_modelID-legend'>Custom Grid Model</legend>
+          <select name="CG_modelID" aria-labelledby='CG_modelID-legend'>
             $models
           </select>
       </fieldset>
@@ -412,8 +410,8 @@ HTML;
 
 echo<<<HTML
       <fieldset class='option_value'>
-        <legend>Discrete GA Constraints Model</legend>
-          <select name="DC_modelID">
+        <legend id='DC_modelID-legend'>Discrete GA Constraints Model</legend>
+          <select name="DC_modelID" aria-labelledby='DC_modelID-legend'>
             $models
           </select>
       </fieldset>
@@ -425,8 +423,8 @@ function uniform_grid_setup()
 {
 echo<<<HTML
     <fieldset class='option_value'>
-      <legend>Uniform Grid Repetitions</legend>
-      <select name="uniform grid" id='uniform_grid'>
+      <legend id='uniform-grid-legend'>Uniform Grid Repetitions</legend>
+      <select name="uniform grid" aria-labelledby='uniform-grid-legend' id='uniform_grid'>
         <option value='1'>1</option>
         <option value='2'>2</option>
         <option value='3'>3</option>
@@ -458,8 +456,8 @@ function tinoise_option()
 echo<<<HTML
      <fieldset class='option_value'>
       <legend>Fit Time Invariant Noise</legend>
-      <input type="radio" name="tinoise_option" value="1"/> On<br/>
-      <input type="radio" name="tinoise_option" value="0" checked='checked'/> Off<br/>
+      <label class="field-pair"><input type="radio" name="tinoise_option" value="1"/> On</label><br/>
+      <label class="field-pair"><input type="radio" name="tinoise_option" value="0" checked='checked'/> Off</label><br/>
     </fieldset>
 HTML;
 }
@@ -470,8 +468,8 @@ function rinoise_option()
 echo<<<HTML
       <fieldset class='option_value'>
         <legend>Fit Radially Invariant Noise</legend>
-        <input type="radio" name="rinoise_option" value="1"/>&nbsp; On<br/>
-        <input type="radio" name="rinoise_option" value="0" checked='checked'/>&nbsp; Off<br/>
+        <label class="field-pair"><input type="radio" name="rinoise_option" value="1"/> On</label><br/>
+        <label class="field-pair"><input type="radio" name="rinoise_option" value="0" checked='checked'/> Off</label><br/>
       </fieldset>
 HTML;
 }
@@ -483,8 +481,8 @@ function fit_menibott()
 {
 echo<<<HTML
       <fieldset class='option_value'>
-        <legend>Fit Meniscus | Bottom</legend>
-          <select name="fit_mb_select" size="4">
+        <legend id='fit_mb_select-legend'>Fit Meniscus | Bottom</legend>
+          <select name="fit_mb_select" aria-labelledby='fit_mb_select-legend' size="4">
             <option value="0" selected="selected" class='onclick-hide-arg' data-arg=1 >None</option>
             <option value="1" class='onclick-show-ctl-arg' data-arg=1 >Fit Meniscus</option>
             <option value="2" class='onclick-show-ctl-arg' data-arg=1 >Fit Bottom</option>
@@ -498,16 +496,16 @@ echo<<<HTML
             <legend>Fit Grid Points</legend>
             <div class='newslider' id='meniscus-slider'></div>
             <br/>
-            Value:   <input name='meniscus_points' type='number'
+            <label class="field-pair">Value: <input name='meniscus_points' type='number'
                             id='meniscus_points'
                             size='12'
-                            value='11' />
-            Minimum: <input id="meniscus-min" 
+                            value='11' /></label>
+            <label class="field-pair">Minimum: <input id="meniscus-min"
                             size='12'
-                            disabled="disabled" />
-            Maximum: <input id="meniscus-max" 
+                            disabled="disabled" /></label>
+            <label class="field-pair">Maximum: <input id="meniscus-max"
                             size='12'
-                            disabled="disabled" />
+                            disabled="disabled" /></label>
           </fieldset>
         </div>
       </fieldset>
@@ -520,26 +518,26 @@ function iterations_option()
 echo<<<HTML
       <fieldset class='option_value'>
         <legend>Use Iterative Method</legend>
-        <input type="radio" name="iterations_option" value="1" 
-               class='onclick-show-ctl-arg' data-arg=2 > On<br/>
-        <input type="radio" name="iterations_option" value="0" 
-               class='onclick-hide-arg' data-arg=2 checked='checked'/> Off<br/>
+        <label class="field-pair"><input type="radio" name="iterations_option" value="1"
+               class='onclick-show-ctl-arg' data-arg=2 > On</label><br/>
+        <label class="field-pair"><input type="radio" name="iterations_option" value="0"
+               class='onclick-hide-arg' data-arg=2 checked='checked'/> Off</label><br/>
         <div class='d-none' id="mag2">
           <br/>
           <fieldset>
             <legend>Maximum Number of Iterations</legend>
             <div class='newslider' id='iterations-slider'></div>
             <br />
-            Value:   <input name='max_iterations' type='number'
+            <label class="field-pair">Value: <input name='max_iterations' type='number'
                             id='max_iterations'
                             size='12'
-                            value='10' />
-            Minimum: <input id="iterations-min" 
+                            value='10' /></label>
+            <label class="field-pair">Minimum: <input id="iterations-min"
                             size='12'
-                            disabled="disabled" />
-            Maximum: <input id="iterations-max" 
+                            disabled="disabled" /></label>
+            <label class="field-pair">Maximum: <input id="iterations-max"
                             size='12'
-                            disabled="disabled" />
+                            disabled="disabled" /></label>
           </fieldset>
         </div>
       </fieldset>
@@ -579,16 +577,16 @@ echo<<<HTML
 
         <div class='newslider' id='demes-slider'></div>
         <br />
-        Value:   <input name='demes-value' type='number'
+        <label class="field-pair">Value: <input name='demes-value' type='number'
                         id='demes-value'
                         size='4'
-                        value='1' />
-        Minimum: <input id="demes-min" 
+                        value='1' /></label>
+        <label class="field-pair">Minimum: <input id="demes-min"
                         size='3'
-                        disabled="disabled" />
-        Maximum: <input id="demes-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="demes-max"
                         size='3'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
 
         <div>
         <p>
@@ -615,16 +613,16 @@ echo<<<HTML
         <legend>Population Size</legend>
         <div class='newslider' id='genes-slider'></div>
         <br />
-        Value:   <input name='genes-value' type='number'
+        <label class="field-pair">Value: <input name='genes-value' type='number'
                         id='genes-value'
                         size='12'
-                        value='200' />
-        Minimum: <input id="genes-min" 
+                        value='200' /></label>
+        <label class="field-pair">Minimum: <input id="genes-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="genes-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="genes-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -637,16 +635,16 @@ echo<<<HTML
         <legend>Generations</legend>
         <div class='newslider' id='generations-slider'></div>
         <br />
-        Value:   <input name='generations-value' type='number'
+        <label class="field-pair">Value: <input name='generations-value' type='number'
                         id='generations-value'
                         size='12'
-                        value='100' />
-        Minimum: <input id="generations-min" 
+                        value='100' /></label>
+        <label class="field-pair">Minimum: <input id="generations-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="generations-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="generations-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -659,16 +657,16 @@ echo<<<HTML
         <legend>Crossover Percent</legend>
         <div class='newslider' id='crossover-slider'></div>
         <br />
-        Value:   <input name='crossover-value' type='number'
+        <label class="field-pair">Value: <input name='crossover-value' type='number'
                         id='crossover-value'
                         size='12'
-                        value='50' />
-        Minimum: <input id="crossover-min" 
+                        value='50' /></label>
+        <label class="field-pair">Minimum: <input id="crossover-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="crossover-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="crossover-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -681,16 +679,16 @@ echo<<<HTML
         <legend>Mutation Percent</legend>
         <div class='newslider' id='mutation-slider'></div>
         <br />
-        Value:   <input name='mutation-value' type='number'
+        <label class="field-pair">Value: <input name='mutation-value' type='number'
                         id='mutation-value'
                         size='12'
-                        value='50' />
-        Minimum: <input id="mutation-min" 
+                        value='50' /></label>
+        <label class="field-pair">Minimum: <input id="mutation-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="mutation-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="mutation-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -703,16 +701,16 @@ echo<<<HTML
         <legend>Plague Percent</legend>
         <div class='newslider' id='plague-slider'></div>
         <br />
-        Value:   <input name='plague-value' type='number'
+        <label class="field-pair">Value: <input name='plague-value' type='number'
                         id='plague-value'
                         size='12'
-                        value='4' />
-        Minimum: <input id="plague-min" 
+                        value='4' /></label>
+        <label class="field-pair">Minimum: <input id="plague-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="plague-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="plague-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -725,16 +723,16 @@ echo<<<HTML
         <legend>Elitism</legend>
         <div class='newslider' id='elitism-slider'></div>
         <br />
-        Value:   <input name='elitism-value' type='number'
+        <label class="field-pair">Value: <input name='elitism-value' type='number'
                         id='elitism-value'
                         size='12'
-                        value='2' />
-        Minimum: <input id="elitism-min" 
+                        value='2' /></label>
+        <label class="field-pair">Minimum: <input id="elitism-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="elitism-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="elitism-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -747,16 +745,16 @@ echo<<<HTML
         <legend>Migration Rate</legend>
         <div class='newslider' id='migration-slider'></div>
         <br />
-        Value:   <input name='migration-value' type='number'
+        <label class="field-pair">Value: <input name='migration-value' type='number'
                         id='migration-value'
                         size='12'
-                        value='3' />
-        Minimum: <input id="migration-min" 
+                        value='3' /></label>
+        <label class="field-pair">Minimum: <input id="migration-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="migration-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="migration-max"
                         size=12
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -769,16 +767,16 @@ echo<<<HTML
         <legend>Regularization (in %)</legend>
         <div class='newslider' id='regularization-slider'></div>
         <br />
-        Value:   <input name='regularization-value' type='number'
+        <label class="field-pair">Value: <input name='regularization-value' type='number'
                         id='regularization-value'
                         size='12'
-                        value='5' />
-        Minimum: <input id="regularization-min" 
+                        value='5' /></label>
+        <label class="field-pair">Minimum: <input id="regularization-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="regularization-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="regularization-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -791,16 +789,16 @@ echo<<<HTML
         <legend>Random Seed</legend>
         <div class='newslider' id='seed-slider'></div>
         <br />
-        Value:   <input name='seed-value' type='number' step='any'
+        <label class="field-pair">Value: <input name='seed-value' type='number' step='any'
                         id='seed-value'
                         size='12'
-                        value='0' />
-        Minimum: <input id="seed-min" 
+                        value='0' /></label>
+        <label class="field-pair">Minimum: <input id="seed-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="seed-max" 
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="seed-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -813,16 +811,16 @@ echo<<<HTML
         <legend>Concentration Threshold</legend>
         <div class="newslider" id="conc_threshold-slider"></div>
         <br/>
-        Value:   <input name="conc_threshold-value" type='number' step='any'
+        <label class="field-pair">Value: <input name="conc_threshold-value" type='number' step='any'
                         id="conc_threshold-value"
                         size='12'
-                        value="0.00001" />
-        Minimum: <input id="conc_threshold-min"
+                        value="0.00001" /></label>
+        <label class="field-pair">Minimum: <input id="conc_threshold-min"
                         size='12'
-                        disabled="disabled"/>
-        Maximum: <input id="conc_threshold-max"
+                        disabled="disabled"/></label>
+        <label class="field-pair">Maximum: <input id="conc_threshold-max"
                         size='12'
-                        disabled="disabled"/>
+                        disabled="disabled"/></label>
       </fieldset>
 HTML;
 }
@@ -835,16 +833,16 @@ echo<<<HTML
         <legend>S Grid</legend>
         <div class="newslider" id="s_grid-slider"></div>
         <br/>
-        Value:   <input name="s_grid-value" type='number'
+        <label class="field-pair">Value: <input name="s_grid-value" type='number'
                         id="s_grid-value"
                         size='12'
-                        value="100" />
-        Minimum: <input id="s_grid-min"
+                        value="100" /></label>
+        <label class="field-pair">Minimum: <input id="s_grid-min"
                         size='12'
-                        disabled="disabled"/>
-        Maximum: <input id="s_grid-max"
+                        disabled="disabled"/></label>
+        <label class="field-pair">Maximum: <input id="s_grid-max"
                         size='12'
-                        disabled="disabled"/>
+                        disabled="disabled"/></label>
       </fieldset>
 HTML;
 }
@@ -858,16 +856,16 @@ echo<<<HTML
         <div class="newslider" id="k_grid-slider">
         </div>
         <br/>
-        Value:   <input name="k_grid-value" type='number'
+        <label class="field-pair">Value: <input name="k_grid-value" type='number'
                         id="k_grid-value"
                         size='12'
-                        value="100" />
-        Minimum: <input id="k_grid-min"
+                        value="100" /></label>
+        <label class="field-pair">Minimum: <input id="k_grid-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="k_grid-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="k_grid-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -880,16 +878,16 @@ echo<<<HTML
         <legend>Constraints Parameter Grid</legend>
         <div class="newslider" id="p_grid-slider"></div>
         <br/>
-        Value:   <input name="p_grid-value" type='number'
+        <label class="field-pair">Value: <input name="p_grid-value" type='number'
                         id="p_grid-value"
                         size='12'
-                        value="1000" />
-        Minimum: <input id="p_grid-min"
+                        value="1000" /></label>
+        <label class="field-pair">Minimum: <input id="p_grid-min"
                         size='12'
-                        disabled="disabled"/>
-        Maximum: <input id="p_grid-max"
+                        disabled="disabled"/></label>
+        <label class="field-pair">Maximum: <input id="p_grid-max"
                         size='12'
-                        disabled="disabled"/>
+                        disabled="disabled"/></label>
       </fieldset>
 HTML;
 }
@@ -902,16 +900,16 @@ echo<<<HTML
         <legend>Mutate Sigma</legend>
         <div class="newslider" id="mutate_sigma-slider"></div>
         <br/>
-        Value: <input name="mutate_sigma-value" type='number' step='any'
+        <label class="field-pair">Value: <input name="mutate_sigma-value" type='number' step='any'
                       id="mutate_sigma-value"
                       size='12'
-                      value="0" />
-        Minimum: <input id="mutate_sigma-min"
+                      value="0" /></label>
+        <label class="field-pair">Minimum: <input id="mutate_sigma-min"
                       size='12'
-                      disabled="disabled"/>
-        Maximum: <input id="mutate_sigma-max"
+                      disabled="disabled"/></label>
+        <label class="field-pair">Maximum: <input id="mutate_sigma-max"
                       size='12'
-                      disabled="disabled"/>
+                      disabled="disabled"/></label>
       </fieldset>
 HTML;
 }
@@ -925,16 +923,16 @@ echo<<<HTML
         <div class="newslider" id="mutate_s-slider">
         </div>
         <br/>
-        Value:   <input name="mutate_s-value" type='number'
+        <label class="field-pair">Value: <input name="mutate_s-value" type='number'
                         id="mutate_s-value"
                         size='12'
-                        value="20" />
-        Minimum: <input id="mutate_s-min"
+                        value="20" /></label>
+        <label class="field-pair">Minimum: <input id="mutate_s-min"
                         size='12'
-                        disabled="disabled"/>
-        Maximum: <input id="mutate_s-max"
+                        disabled="disabled"/></label>
+        <label class="field-pair">Maximum: <input id="mutate_s-max"
                         size='12'
-                        disabled="disabled"/>
+                        disabled="disabled"/></label>
       </fieldset>
 HTML;
 }
@@ -947,16 +945,16 @@ echo<<<HTML
         <legend>Mutate k</legend>
         <div class="newslider" id="mutate_k-slider"></div>
         <br/>
-        Value:   <input name="mutate_k-value" type='number'
+        <label class="field-pair">Value: <input name="mutate_k-value" type='number'
                         id="mutate_k-value"
                         size='12'
-                        value="20" />
-        Minimum: <input id="mutate_k-min"
+                        value="20" /></label>
+        <label class="field-pair">Minimum: <input id="mutate_k-min"
                         size='12'
-                        disabled="disabled"/>
-        Maximum: <input id="mutate_k-max"
+                        disabled="disabled"/></label>
+        <label class="field-pair">Maximum: <input id="mutate_k-max"
                         size='12'
-                        disabled="disabled"/>
+                        disabled="disabled"/></label>
       </fieldset>
 HTML;
 }
@@ -970,16 +968,16 @@ echo<<<HTML
         <div class="newslider" id="mutate_sk-slider">
         </div>
         <br/>
-        Value:   <input name="mutate_sk-value" type='number'
+        <label class="field-pair">Value: <input name="mutate_sk-value" type='number'
                         id="mutate_sk-value"
                         size='12'
-                        value="20" />
-        Minimum: <input id="mutate_sk-min"
+                        value="20" /></label>
+        <label class="field-pair">Minimum: <input id="mutate_sk-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="mutate_sk-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="mutate_sk-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
       </fieldset>
 HTML;
 }
@@ -989,8 +987,8 @@ function minimize_opt_setup()
 {
 echo<<<HTML
       <fieldset class='option_value'>
-        <legend>Gradient Search Minimization</legend>
-          <select name="minimize_opt-value">
+        <legend id='minimize_opt-value-legend'>Gradient Search Minimization</legend>
+          <select name="minimize_opt-value" aria-labelledby='minimize_opt-value-legend'>
             <option value="2" selected="selected">At any final generation</option>
             <option value="1">Only after full generations</option>
           </select>
@@ -1002,9 +1000,9 @@ HTML;
 function pcsa_pars_setup()
 {
 echo<<<HTML
-    <fieldset name='curve_type' id='curve_type'>
-      <legend>Parametrically Constrained Spectrum Analysis Curve Type</legend>
-      <select name="curve_type" id='curve_type' class='onchange-showhide-value-3-4'>
+    <fieldset>
+      <legend id='curve_type-legend'>Parametrically Constrained Spectrum Analysis Curve Type</legend>
+      <select name="curve_type" aria-labelledby='curve_type-legend' id='curve_type' class='onchange-showhide-value-3-4'>
         <option value="SL">Straight Line</option>
         <option value="IS" selected='selected'>Increasing Sigmoid</option>
         <option value="DS">Decreasing Sigmoid</option>
@@ -1013,9 +1011,9 @@ echo<<<HTML
         <option value="2O">2nd-Order Power Law</option>
       </select>
     </fieldset>
-    <fieldset name='solute_type' id='solute_type'>
-      <legend>X - Y - Z Solute Type</legend>
-      <select name="solute_type" id='solute_type' class='onchange-showhide-value-3-4'>
+    <fieldset>
+      <legend id='solute_type-legend'>X - Y - Z Solute Type</legend>
+      <select name="solute_type" aria-labelledby='solute_type-legend' id='solute_type' class='onchange-showhide-value-3-4'>
         <option value="013.skv">s - f/f0 - vbar</option>
         <option value="023.swv">s - mw - vbar</option>
         <option value="031.svk">s - vbar - f/f0</option>
@@ -1044,27 +1042,27 @@ echo<<<HTML
     </fieldset>
     <fieldset class='option_value'>
       <legend>X - Y - Z Ranges / Value</legend>
-      <input type="number" step="any" value="1" name="x_min"/> X Minimum<br/>
-      <input type="number" step="any" value="10" name="x_max"/> X Maximum<br/>
-      <input type="number" step="any" value="1" name="y_min"/> Y Minimum<br/>
-      <input type="number" step="any" value="4" name="y_max"/> Y Maximum<br/>
-      <input type="number" step="any" value="0" name="z_value"/> Z Value / Coefficients (Z=0 -> dataset vbar)<br/>
+      <label class="field-pair"><input type="number" step="any" value="1" name="x_min"/> X Minimum</label><br/>
+      <label class="field-pair"><input type="number" step="any" value="10" name="x_max"/> X Maximum</label><br/>
+      <label class="field-pair"><input type="number" step="any" value="1" name="y_min"/> Y Minimum</label><br/>
+      <label class="field-pair"><input type="number" step="any" value="4" name="y_max"/> Y Maximum</label><br/>
+      <label class="field-pair"><input type="number" step="any" value="0" name="z_value"/> Z Value / Coefficients (Z=0 -> dataset vbar)</label><br/>
     </fieldset>
     <div class='d-block' id="mag3">
     <fieldset name='vars_count' id='vars_count'>
       <legend>Variations Count</legend>
         <div class='newslider' id='varcount-slider'></div>
         <br />
-        Value:   <input name='vars_count' type='number'
+        <label class="field-pair">Value: <input name='vars_count' type='number'
                         id='varcount_points'
                         size='12'
-                        value='10' />
-        Minimum: <input id="varcount-min"
+                        value='10' /></label>
+        <label class="field-pair">Minimum: <input id="varcount-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="varcount-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="varcount-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
     </fieldset>
     </div>
     <div class='d-none' id="mag4">
@@ -1072,36 +1070,36 @@ echo<<<HTML
       <legend>Variations Count (HL)</legend>
         <div class='newslider' id='hlvcount-slider'></div>
         <br />
-        Value:   <input name='hl_vars_count' type='number'
+        <label class="field-pair">Value: <input name='hl_vars_count' type='number'
                         id='hlvcount_points'
                         size='12'
-                        value='100' />
-        Minimum: <input id="hlvcount-min"
+                        value='100' /></label>
+        <label class="field-pair">Minimum: <input id="hlvcount-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="hlvcount-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="hlvcount-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
     </fieldset>
     </div>
     <fieldset name='gfit_iters' id='gfit_iters'>
       <legend>Grid Fit Iterations</legend>
         <div class='newslider' id='gfititer-slider'></div>
         <br />
-        Value:   <input name='gfit_iterations' type='number'
+        <label class="field-pair">Value: <input name='gfit_iterations' type='number'
                         id='gfit_iterations'
                         size='12'
-                        value='3' />
-        Minimum: <input id="gfititer-min"
+                        value='3' /></label>
+        <label class="field-pair">Minimum: <input id="gfititer-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="gfititer-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="gfititer-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
     </fieldset>
-    <fieldset name='thr_deltr_ratio' id='thr_deltr_ratio'>
-      <legend>Threshold Delta-RMSD Ratio</legend>
-      <select name="thr_deltr_ratio" id='thr_deltr_ratio'>
+    <fieldset>
+      <legend id='thr_deltr_ratio-legend'>Threshold Delta-RMSD Ratio</legend>
+      <select name="thr_deltr_ratio" aria-labelledby='thr_deltr_ratio-legend' id='thr_deltr_ratio'>
         <option value="0.001">0.001</option>
         <option value="0.0001" selected='selected'>0.0001</option>
         <option value="0.00001">0.00001</option>
@@ -1112,28 +1110,28 @@ echo<<<HTML
       <legend>Curve Resolution Points</legend>
         <div class='newslider' id='curvpoint-slider'></div>
         <br />
-        Value:   <input name='curves_points' type='number'
+        <label class="field-pair">Value: <input name='curves_points' type='number'
                         id='curves_points'
                         size='12'
-                        value='200' />
-        Minimum: <input id="curvpoint-min"
+                        value='200' /></label>
+        <label class="field-pair">Minimum: <input id="curvpoint-min"
                         size='12'
-                        disabled="disabled" />
-        Maximum: <input id="curvpoint-max"
+                        disabled="disabled" /></label>
+        <label class="field-pair">Maximum: <input id="curvpoint-max"
                         size='12'
-                        disabled="disabled" />
+                        disabled="disabled" /></label>
     </fieldset>
     <fieldset class='option_value'>
       <legend>Tikhonov Regularization</legend>
-      <input type="radio" name="tikreg_option" class='onclick-hide-arg' data-arg=5
-                   value="0" checked='checked'/>&nbsp; Off<br/>
-      <input type="radio" name="tikreg_option" class='onclick-show-ctl-arg' data-arg=5
-                   value="1" />&nbsp; On (specified alpha)<br/>
-      <input type="radio" name="tikreg_option" class='onclick-hide-arg' data-arg=5
-                   value="2" />&nbsp; On (auto-computed alpha)<br/>
+      <label class="field-pair"><input type="radio" name="tikreg_option" class='onclick-hide-arg' data-arg=5
+                   value="0" checked='checked'/> Off</label><br/>
+      <label class="field-pair"><input type="radio" name="tikreg_option" class='onclick-show-ctl-arg' data-arg=5
+                   value="1" /> On (specified alpha)</label><br/>
+      <label class="field-pair"><input type="radio" name="tikreg_option" class='onclick-hide-arg' data-arg=5
+                   value="2" /> On (auto-computed alpha)</label><br/>
       <div class='d-none' id="mag5">
         <br/>
-        <input type="number" step="any" name="tikreg_alpha" value="0.275" size='6'/>&nbsp;&nbsp; Regularization Alpha Parameter<br/>
+        <label class="field-pair"><input type="number" step="any" name="tikreg_alpha" value="0.275" size='6'/> Regularization Alpha Parameter</label><br/>
       </div>
     </fieldset>
 HTML;

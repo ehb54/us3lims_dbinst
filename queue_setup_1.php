@@ -214,16 +214,16 @@ function get_email_text($link)
   $copy_owner = '';
   if ( $_SESSION['loginID'] != $_SESSION['id'] )
   {
-    $copy_owner = "Add e-mail address of data owner?" .
-                  "<input type='checkbox' name='add_owner'$checked/>";
+    $copy_owner = "<label class='field-pair'>Add e-mail address of data owner?" .
+                  "<input type='checkbox' name='add_owner'$checked/></label>";
   }
 
   $text = <<<HTML
         <p>Please enter the following information so
-        we can track your queue.<p>
+        we can track your queue.</p>
 
-        <p>Enter the email address you would like notifications sent to:</p>
-        <p>$msg1a<input type="text" name="submitter_email"
+        <label class="field-label" for="submitter_email">Enter the email address you would like notifications sent to:</label>
+        <p>$msg1a<input type="text" id="submitter_email" name="submitter_email"
                   value="$submitter_email"/><br />
            $copy_owner
         </p>
@@ -275,7 +275,7 @@ function get_experiment_text($link)
   }
 
   $text = <<<HTML
-      <p>Select the UltraScan experiments (run IDs) you would like to add to the Analysis Queue.</p>
+      <label class="field-label" for="expIDs">Select the UltraScan experiments (run IDs) you would like to add to the Analysis Queue.</label>
       <p>$msg2a $experiment_list</p>
       $msg2
 
@@ -291,7 +291,7 @@ function get_cell_text($link)
 
   if ( $experimentID == 0 )
   {
-    $rawData_list = "<select name='cells[]' multiple='multiple' size='4'>\n" .
+    $rawData_list = "<select id='cells' name='cells[]' multiple='multiple' size='4'>\n" .
                        "  <option value='null'>Select runID first...</option>\n";
     $rawData_list .= "</select>\n";
   }
@@ -377,7 +377,7 @@ function get_cell_text($link)
   }
 
   $text = <<<HTML
-      <p>Select the cells you wish to process.<br />
+      <p><label for="cells">Select the cells you wish to process.</label><br />
       <em>You can select multiple cells at once.</em></p>
 
       <p>$msg3a $rawData_list</p>

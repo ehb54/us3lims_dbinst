@@ -178,10 +178,10 @@ echo <<<HTML
     <fieldset>
       <legend>Set Number of Solutes</legend>
       <br/>
-      Value: <input type='text' name='sol' id='sol'
+      <label class="field-pair">Value: <input type='text' name='sol' id='sol'
                     class='onchange-get-solute-count' 
                     value="$solute_count" data-rendered-count="$solute_count"
-                    size='10'/>
+                    size='10'/></label>
                     Range: (Minimum:1 ~ Maximum:$max_buckets) 
     </fieldset>
   </form>
@@ -234,14 +234,14 @@ HTML;
 
   $solute_text .= <<<HTML
     <div id='solutes-types'>
-      X-type       <input type='text' name='xtype' id='xtype'
-                    size='8' value='$xtype' />
-      Y-type       <input type='text' name='xtype' id='xtype'
-                    size='8' value='$ytype' />
-      Fixed-type   <input type='text' name='xtype' id='xtype'
-                    size='8' value='$ztype' />
-      Fixed-value  <input type='text' name='xtype' id='xtype'
-                    size='8' value='$zfixed' />
+      <label class="field-pair">X-type <input type='text' name='xtype' id='xtype'
+                    size='8' value='$xtype' /></label>
+      <label class="field-pair">Y-type <input type='text' name='xtype'
+                    size='8' value='$ytype' /></label>
+      <label class="field-pair">Fixed-type <input type='text' name='xtype'
+                    size='8' value='$ztype' /></label>
+      <label class="field-pair">Fixed-value <input type='text' name='xtype'
+                    size='8' value='$zfixed' /></label>
     </div>
     <br/><br/>
 HTML;
@@ -255,14 +255,14 @@ HTML;
 
     $solute_text .= <<<HTML
       <div id='solutes{$i}'>
-        Solute $i: $xlo   <input type='text' name='{$i}_xmin' id='{$i}_xmin' 
-                                   size='8' value='$x_min' />
-                   $xhi   <input type='text' name='{$i}_xmax' id='{$i}_xmax'
-                                   size='8' value='$x_max' />
-                   $ylo   <input type='text' name='{$i}_ymin' id='{$i}_ymin'
-                                   size='5' value='$y_min' />
-                   $yhi   <input type='text' name='{$i}_ymax' id='{$i}_ymax'
-                                   size='5' value='$y_max' />
+        <label class="field-pair">Solute $i: $xlo <input type='text' name='{$i}_xmin' id='{$i}_xmin'
+                                   size='8' value='$x_min' /></label>
+                   <label class="field-pair">$xhi <input type='text' name='{$i}_xmax' id='{$i}_xmax'
+                                   size='8' value='$x_max' /></label>
+                   <label class="field-pair">$ylo <input type='text' name='{$i}_ymin' id='{$i}_ymin'
+                                   size='5' value='$y_min' /></label>
+                   <label class="field-pair">$yhi <input type='text' name='{$i}_ymax' id='{$i}_ymax'
+                                   size='5' value='$y_max' /></label>
       </div>
       <br/><br/>
 HTML;

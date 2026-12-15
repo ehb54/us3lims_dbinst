@@ -862,7 +862,8 @@ function tigre( $force_pmg = false )
   if ( $_SESSION['userlevel'] < 2 )
     return( "" );
 
-  $text = "    <fieldset class='mt-1em' id='clusters'>\n" .
+  $fieldset_id = $force_pmg ? 'parallel-clusters' : 'clusters';
+  $text = "    <fieldset class='mt-1em cluster-options' id='$fieldset_id'>\n" .
           "      <legend>Select Cluster</legend>\n";
 
   ## do we have mgroupcount && mc_iterations > 1?
