@@ -142,9 +142,9 @@ $submit_text     = "<p class='pb-3em'></p>\n";  // a spacer
 if ( $experimentID != 0 )
 {
   $submit_text = <<<HTML
-  <p><input type='button' value='Select Different Experiment'
+  <p class='action-group'><input type='button' value='Select Different Experiment'
              class='onclick-window-location-arg' data-arg="{$_SERVER['PHP_SELF']}?reset=true" >
-     <input type='submit' name='next' value='Add to Queue'/>
+     <input type='submit' class='action-primary' name='next' value='Add to Queue'/>
   </p>
 
 HTML;

@@ -492,7 +492,7 @@ echo<<<HTML
           </select>
         <div class='d-none' id="mag1">
           <br/>
-          <input type="number" step="any" value="0.03" name="meniscus_range"/>Fit Range (cm)<br/>
+          <label class="field-pair"><input type="number" step="any" value="0.03" name="meniscus_range"/> Fit Range (cm)</label>
           <br/>
           <fieldset>
             <legend>Fit Grid Points</legend>

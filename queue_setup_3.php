@@ -152,10 +152,10 @@ if ( $separate_datasets != 0 )
   else
   {
     $GA_opt_text = <<<HTML
-  <p><input type="button" value="Setup GA Control"
+  <input type="button" value="Setup GA Control"
             class='onclick-window-location-arg' data-arg='GA_1.php' $GA_disabled >
      <input type="button" value="Setup Discrete Model GA Control"
-            class='onclick-window-location-arg' data-arg='DMGA_1.php' $GA_disabled ></p>
+            class='onclick-window-location-arg' data-arg='DMGA_1.php' $GA_disabled >
 HTML;
   }
 }
@@ -168,10 +168,10 @@ else
   $separate_text     = "proceed as a global fit";
   $button_message    = "Click here to proceed as separate jobs";
   $GA_opt_text = <<<HTML
-  <p><input type="button" value="Setup GA Control"
+  <input type="button" value="Setup GA Control"
             class='onclick-window-location-arg' data-arg='GA_1.php' $GA_disabled />
      <input type="button" value="Setup Discrete Model GA Control"
-            class='onclick-window-location-arg' data-arg='DMGA_1.php' $GA_disabled ></p>
+            class='onclick-window-location-arg' data-arg='DMGA_1.php' $GA_disabled >
 HTML;
 }
 
@@ -316,24 +316,26 @@ HTML;
 
   <form action="queue_setup_2.php" method="post">
 
-  <p><input type='button' value='Select Different Experiment'
+  <p class='action-group'><input type='button' value='Select Different Experiment'
             class='onclick-window-location-arg' data-arg='queue_setup_1.php' > 
 
      <input type="submit" name='setup_2' value="Edit Profile Information"/></p>
 
-  <p><input type="button" value="Setup 2DSA Control"
+  <div class="action-grid">
+     <input type="button" value="Setup 2DSA Control"
             class='onclick-window-location-arg' data-arg='2DSA_1.php' > 
 
      <input type="button" value="Setup 2DSA Control with Custom Grid"
-            class='onclick-window-location-arg' data-arg='2DSA-CG_1.php' > </p>
+            class='onclick-window-location-arg' data-arg='2DSA-CG_1.php' >
 
   $GA_opt_text
 
-  <p><input type="button" value="Setup PCSA Control"
+     <input type="button" value="Setup PCSA Control"
             class='onclick-window-location-arg' data-arg='PCSA_1.php' > 
 
-     <input type="button" value="Clear Queue"
-            class='onclick-window-location-arg' data-arg="{$_SERVER['PHP_SELF']}?clear=clear" ></p>
+  </div>
+  <p class="action-group"><input type="button" value="Clear Queue"
+            class='action-danger onclick-window-location-arg' data-arg="{$_SERVER['PHP_SELF']}?clear=clear" ></p>
 
   <!--
      <input type="button" value="Setup 2DSA Control with MW Constraint"

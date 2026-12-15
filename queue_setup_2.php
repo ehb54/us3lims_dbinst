@@ -291,7 +291,7 @@ echo <<<HTML
 
     $out_text
 
-  <input type="submit" name='save' value="Save Queue Information"/>
+  <input type="submit" class='action-primary' name='save' value="Save Queue Information"/>
   </form></div>
 
 HTML;
