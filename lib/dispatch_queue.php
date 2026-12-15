@@ -6,6 +6,7 @@
 
 include_once $class_dir . 'dispatch_ledger.php';
 include_once $class_dir . 'dispatch_messages.php';
+include_once __DIR__ . '/job_authority.php';
 
 // States listed here; MONITORED and CLOSED jobs are in the job list.
 function dispatch_queue_states()
@@ -35,8 +36,8 @@ function dispatch_queue_message( array $row )
   return $text;
 }
 
-// This instance's dispatch requests the viewer may see: their own (level 2)
-// or every one in the instance (level 3 and up). The newest $max, oldest first, plus
+// This instance's dispatch requests the viewer may see, as the database decides: those they submitted
+// or are the investigator of (level 2), or every one in the instance (level 3 and up). The newest $max, oldest first, plus
 // one more when there are older ones; or only request $id.
 function dispatch_queue_rows( $link, $dbname, $id = null, $max = DISPATCH_QUEUE_MAX_ROWS )
 {
@@ -45,29 +46,36 @@ function dispatch_queue_rows( $link, $dbname, $id = null, $max = DISPATCH_QUEUE_
     return array();
   $states = "'" . implode( "','", array_diff( dispatch_queue_states(), dispatch_queue_finished_states() ) ) . "'";
   $done   = "'" . implode( "','", dispatch_queue_finished_states() ) . "'";
-  $own = (int) $_SESSION['userlevel'] < 3;
-  $types = ( $own ? 'i' : '' ) . ( $id !== null ? 'i' : '' );
-  $args = array_merge( $own ? array( (int) $_SESSION['loginID'] ) : array(), $id !== null ? array( (int) $id ) : array() );
+  $scope = job_view_scope( $link, $dbname );
+  if ( $scope === null )
+    return array();
+  $own = $scope === 'own';
+  $types = ( $own ? 'ii' : '' ) . ( $id !== null ? 'i' : '' );
+  $args = array_merge( $own ? array( (int) $_SESSION['loginID'], (int) $_SESSION['loginID'] ) : array(),
+                       $id !== null ? array( (int) $id ) : array() );
   $rows = dispatch_rows( $link, "SELECT r.dispatchRequestID, r.HPCAnalysisRequestID, r.pool, r.state, r.reason, r.reasonCode,
         r.selectedCluster, r.retryAt, r.deadlineAt, r.createdAt, r.cancelRequested, r.parentBatchKey, r.notifiedAt,
         (SELECT schedulerJobID FROM `$dbname`.dispatch_attempt a WHERE a.dispatchRequestID = r.dispatchRequestID
           AND a.phase = 'ACCEPTED' LIMIT 1) AS schedulerJobID,
         (SELECT attemptToken FROM `$dbname`.dispatch_attempt a WHERE a.dispatchRequestID = r.dispatchRequestID
           ORDER BY attemptID DESC LIMIT 1) AS attemptToken,
-        h.analType, p.email
+        h.analType
       FROM `$dbname`.dispatch_request r
       LEFT JOIN `$dbname`.HPCAnalysisRequest h ON h.HPCAnalysisRequestID = r.HPCAnalysisRequestID
-      LEFT JOIN `$dbname`.people p ON p.personID = r.submitterID
       WHERE ( r.state IN ($states) OR ( r.state IN ($done) AND r.updatedAt >= UTC_TIMESTAMP() - INTERVAL 1 DAY ) )"
-      . ( $own ? ' AND r.submitterID = ?' : '' ) . ( $id !== null ? ' AND r.dispatchRequestID = ?' : '' ) . "
+      . ( $own ? ' AND ( r.submitterID = ? OR r.investigatorID = ? )' : '' ) . ( $id !== null ? ' AND r.dispatchRequestID = ?' : '' ) . "
       ORDER BY r.createdAt DESC, r.dispatchRequestID DESC LIMIT " . ( (int) $max + 1 ), $types, $args );
+  // The cancel button follows the database's answer for each request, asked without recording it
+  foreach ( $rows as &$r )
+    $r['mayCancel'] = ! in_array( $r['state'], dispatch_queue_finished_states(), true ) && (int) $r['cancelRequested'] === 0
+                      && job_cancel_decision( $link, $dbname, null, (int) $r['dispatchRequestID'] )['allowed'];
+  unset( $r );
   return array_reverse( $rows );
 }
 
 function dispatch_queue_may_cancel( array $row )
 {
-  return ! in_array( $row['state'], array( 'FAILED', 'EXPIRED', 'CANCELLED' ), true ) && (int) $row['cancelRequested'] === 0
-         && ( (int) $_SESSION['userlevel'] >= 3 || (string) $row['email'] === (string) $_SESSION['email'] );
+  return ! empty( $row['mayCancel'] );
 }
 
 function dispatch_queue_html( array $rows, $max = DISPATCH_QUEUE_MAX_ROWS )
@@ -102,14 +110,11 @@ function dispatch_queue_html( array $rows, $max = DISPATCH_QUEUE_MAX_ROWS )
   return $html . "</table>\n";
 }
 
-// The queue page's cancel action for a dispatch request; the viewer must be
-// allowed to see and cancel it. Returns the ledger's answer, or 'denied'.
+// The queue page's cancel action for a dispatch request; the database must allow the viewer to cancel
+// it, and the decision is recorded. Returns the ledger's answer, or 'denied'.
 function dispatch_queue_cancel( $link, $dbname, $id )
 {
-  foreach ( dispatch_queue_rows( $link, $dbname, (int) $id ) as $r )
-  {
-    if ( (int) $r['dispatchRequestID'] === (int) $id )
-      return dispatch_queue_may_cancel( $r ) ? dispatch_request_cancel( $link, $dbname, (int) $id ) : 'denied';
-  }
-  return 'denied';
+  if ( ! job_cancel_decision( $link, $dbname, null, (int) $id, true )['allowed'] )
+    return 'denied';
+  return dispatch_request_cancel( $link, $dbname, (int) $id );
 }

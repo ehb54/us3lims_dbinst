@@ -68,11 +68,21 @@ $random_password = makeRandomPassword();
 
 $db_password = md5($random_password);
 
-$query = "UPDATE people " .
-         "SET password='$db_password' " .
-         "WHERE personID='$personID'";
-mysqli_query( $link, $query )
-      or die("Query failed : $query" . mysqli_error( $link ));
+$stmt = $link->prepare( "CALL account_reset_password( ?, ? )" );
+$stmt->bind_param( 'ss', $email_address, $db_password );
+$stmt->execute()
+      or die("Query failed : account_reset_password" . mysqli_error( $link ));
+$res    = $stmt->get_result();
+$status = $res ? $res->fetch_assoc() : null;
+if ( $res ) $res->close();
+while ( $stmt->more_results() ) { $stmt->next_result(); }
+$stmt->close();
+if ( !$status || intval( $status['status'] ) !== 0 )
+{
+  $message = "The password could not be reset. Please try again later.";
+  include 'lost_password.php';
+  exit();
+}
 
 $subject = "System Password";
 $message = "We have reset your password at your request.

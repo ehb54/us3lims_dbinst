@@ -25,6 +25,7 @@ include 'config.php';
 include 'db.php';
 include 'lib/utility.php';       // Information about the clusters
 include_once $class_dir . 'cancel_result.php';   // CANCEL_* outcomes, used by do_delete()
+include_once 'lib/job_authority.php';            // who may list and cancel jobs, decided by the database
 
 if ( isset( $_POST['delete'] ) )
 {
@@ -142,6 +143,7 @@ function do_delete()
 
 function delete_single_job( $gfacID, $cluster, array &$failed_clusters )
 {
+  global $link, $dbname;
   global $global_cluster_details;
   global $globaldbhost, $globaldbuser, $globaldbpasswd, $globaldbname;
 
@@ -167,6 +169,19 @@ function delete_single_job( $gfacID, $cluster, array &$failed_clusters )
   mysqli_stmt_close( $stmt );
   if ( $row = mysqli_fetch_assoc( $result ) )
   {
+    // The instance database decides, and records, who may cancel this job. A job of another instance is never cancelled here.
+    if ( $row[ 'us3_db' ] !== $dbname )
+    {
+      mysqli_close( $gLink );
+      return;
+    }
+    // A job row without its request id (an older gfac table) keeps the list's scope as the only check
+    if ( $row[ 'requestID' ] !== null
+         && ! job_cancel_decision( $link, $dbname, (int) $row[ 'requestID' ], null, true )[ 'allowed' ] )
+    {
+      mysqli_close( $gLink );
+      return;
+    }
 
   if ( in_array( $cluster, $failed_clusters, true ) )
   {
@@ -263,18 +278,21 @@ function cancelLocalJob( $gfacID, $cluster )
    return $cancel;
 }
 
-// Function to update the status on an arbitrary lims database
+// Function to update the status on this instance's lims database
 // $job is the job's gfac.analysis row (us3_db, requestID).
 function updateLimsStatus( $gfacID, $job, $status, $message )
 {
-  global $configs;
-  global $dbhost;
+  global $dbhost, $dbname;
 
   $db = $job[ 'us3_db' ];
 
-  // Using credentials that will work for all databases
-  $upasswd = $configs[ 'us3php' ][ 'password' ];
-  $us3link = mysqli_connect( $dbhost, 'us3php', $upasswd, $db );
+  // Only this instance's own database, with its own credential
+  if ( $db !== $dbname )
+  {
+    error_log( "queue_viewer: refusing to update the request status in $db" );
+    return false;
+  }
+  $us3link = mysqli_connect( $dbhost, $GLOBALS[ 'dbusername' ], $GLOBALS[ 'dbpasswd' ], $db );
   if ( ! $us3link ) return false;
 
   // A null status updates lastMessage while preserving queueStatus.
@@ -375,8 +393,12 @@ function get_gfacIDs_authorized()
         return array();
     }
 
-    // Apply the same tenant scope as queue_content.php.
-    $is_local_deploy = is_single_tenant_deployment();
+    // Apply the same scope as queue_content.php; delete_single_job() asks the database again per job.
+    // Only this instance's jobs are ever offered for cancel, whatever the scope.
+    global $link;
+    $scope = job_view_scope( $link, $dbname );
+    if ( $scope === null )
+        return array();
 
     $submitterGUID = preg_replace( '/^.*_/', '', $_SESSION["user_id"] );
     $query =
@@ -384,14 +406,11 @@ function get_gfacIDs_authorized()
             . " COALESCE( NULLIF( analysis.metaschedulerClusterExecuting, '' ), analysis.cluster ) AS cluster"
             . " FROM gfac.analysis";
 
-    if ( $is_local_deploy  ||  $_SESSION['userlevel'] < 4 ) {
+    $query .= " INNER JOIN $dbname.HPCAnalysisResult ON " . gfac_result_match( $globaldb, "$dbname.HPCAnalysisResult" )
+    . " INNER JOIN $dbname.HPCAnalysisRequest ON $dbname.HPCAnalysisResult.HPCAnalysisRequestID = $dbname.HPCAnalysisRequest.HPCAnalysisRequestID"
+    . " WHERE analysis.us3_db = '$dbname'";
 
-        $query .= " INNER JOIN $dbname.HPCAnalysisResult ON " . gfac_result_match( $globaldb, "$dbname.HPCAnalysisResult" )
-        . " INNER JOIN $dbname.HPCAnalysisRequest ON $dbname.HPCAnalysisResult.HPCAnalysisRequestID = $dbname.HPCAnalysisRequest.HPCAnalysisRequestID"
-        . " WHERE analysis.us3_db = '$dbname'";
-    }
-
-    if ( $_SESSION['userlevel'] == 2 ){
+    if ( $scope === 'own' ){
         $query .= " AND ($dbname.HPCAnalysisRequest.submitterGUID = '$submitterGUID' or $dbname.HPCAnalysisRequest.investigatorGUID = '$submitterGUID')";
     }
 

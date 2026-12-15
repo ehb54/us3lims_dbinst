@@ -65,42 +65,21 @@ $db_password = md5($random_password);
 
 $uuid = uuid();
 
-// Enter info into the Database.
-// Experimentally setting the default userlevel to 1
-$query = "INSERT INTO people " .
-         "SET personGUID  = ? , " .
-         "lname           = ? , " .
-         "fname           = ? , " .
-         "organization    = ? , " .
-         "address         = ? , " .
-         "city            = ? , " .
-         "state           = ? , " .
-         "zip             = ? , " .
-         "country         = ? , " .
-         "phone           = ? , " .
-         "email           = ? , " .
-         "password        = ? , " .
-         "userlevel       = 1 , " .
-         "activated       = 0 , " .
-         "userNamePAM     = ? , " .
-         "signup          = now() ";
-$args = [ $uuid, $lname, $fname, $organization, $address, $city, $state, $zip, $country, $phone, $email,
-    $db_password, $email ];
-$args_type = 'sssssssssssss';
-if ( isset( $enable_GMP ) && $enable_GMP )
-{
-    $query .= ", gmpReviewerRole = ? ";
-    $args[] = "NONE";
-    $args_type .= 's';
-}
-
-
-$stmt = $link->prepare($query);
-$stmt->bind_param($args_type, ...$args);
+// Enter info into the Database. The account is created as a registered user (level 1) that must
+// still be activated with the emailed code; the database procedure sets both.
+$stmt = $link->prepare( "CALL account_register( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )" );
+$set_gmp = ( isset( $enable_GMP ) && $enable_GMP ) ? 1 : 0;
+$stmt->bind_param( 'ssssssssssssi', $uuid, $lname, $fname, $organization, $address, $city, $state, $zip,
+                   $country, $phone, $email, $db_password, $set_gmp );
 $stmt->execute()
-      or die("Query failed : $query<br />\n" . mysqli_error($link));
-$userid = $stmt->insert_id;
+      or die("Query failed : account_register<br />\n" . mysqli_error($link));
+$reg    = $stmt->get_result();
+$regrow = $reg ? $reg->fetch_assoc() : null;
+if ( $reg ) $reg->close();
+while ( $stmt->more_results() ) { $stmt->next_result(); }
 $stmt->close();
+$userid = $regrow ? intval( $regrow['personID'] ) : 0;
+$result = $userid > 0;
 
 if ( ! $result )
 {

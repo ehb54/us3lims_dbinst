@@ -188,13 +188,13 @@ single PAM/GMP instance without changing every instance on the host (editing
 the base) or hand-editing `config.php` (not an option
 once migrated).
 
-The overlay itself is the supported place for this: it is one of the three
-base values an overlay may replace (see the allowlist above), and the loader
+The overlay itself is the supported place for this: it is one of the
+base values an overlay may replace (`us3_dbinst_config_overlay_optional_types()`: the three feature switches and the site's name, author, keywords, description, images and disclaimer file; the host address, code paths, global database and port stay in the base), and the loader
 revalidates it on every load, so a schema-invalid edit fails to load rather
 than silently corrupting state. The "do not edit by hand" comment at the top
 of a generated overlay is about *replacing* it wholesale (that is what
 `--write-candidate` does, and why it refuses to overwrite an existing one) --
-adding or changing one of the three allowed keys in its `values` array is a
+adding or changing one of the allowed keys in its `values` array is a
 normal, supported edit, not the thing that comment warns against.
 
 To enable PAM or GMP for an instance whose base does not: add

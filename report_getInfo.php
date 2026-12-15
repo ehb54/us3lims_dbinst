@@ -19,6 +19,14 @@ $infoType = $_GET['type'];
 include 'db.php';
 include 'lib/reports.php';
 
+// The database decides who may read reports; a person with no report access gets a missing page
+if ( report_picker_people( $link ) === null )
+{
+  http_response_code( 404 );
+  do_notauthorized();
+  exit();
+}
+
 if ( $infoType == 'p' )
 {
   // Return some dynamic text about people

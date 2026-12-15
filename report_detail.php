@@ -14,7 +14,15 @@ include 'lib/access.php';
 
 if ( isset( $_GET['ID'] ) )
 {
-  $documentID = $_GET['ID'];
+  // The document must belong to a report the signed-in person may read; a refusal looks like a missing page
+  include_once 'lib/report_authority.php';
+  if ( ! report_read_allowed( $link, 'document', $_GET['ID'] ) )
+  {
+    http_response_code( 404 );
+    do_notauthorized();
+    exit();
+  }
+  $documentID = (int) $_GET['ID'];
 
   do_getDoc( $link, $documentID );
   exit();
@@ -117,18 +125,19 @@ function get_header_info( $link, $documentID, $reportID )
   $stmt->close();
   $parts = explode( ".", $efilename );
   $edit_profile = $parts[1];
+  $cell = report_h( $cell ); $channel = report_h( $channel ); $wl = report_h( $wl );
   $triple = ( $runType == "WA" )
           ? "Cell $cell, Channel $channel, Radius $radius<br />\n"
           : "Cell $cell, Channel $channel, Wavelength $wl<br />\n";
 
   // Create header information
   $header = "<div class='document-heading'>\n" .
-            "<h1>$anal</h1>\n" .
-            "<h2>Run ID: $runID</h2>\n" .
+            "<h1>" . report_h( $anal ) . "</h1>\n" .
+            "<h2>Run ID: " . report_h( $runID ) . "</h2>\n" .
             "<p>" .
             $triple .
-            "Edited Dataset: $edit_profile</p>\n" .
-            "<p><b>$subanal ($doctype_text)</b></p>\n" .
+            "Edited Dataset: " . report_h( $edit_profile ) . "</p>\n" .
+            "<p><b>" . report_h( $subanal ) . " (" . report_h( $doctype_text ) . ")</b></p>\n" .
             "</div>\n";
 
   // html already has a header in it  

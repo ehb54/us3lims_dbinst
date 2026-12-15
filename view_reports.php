@@ -12,6 +12,9 @@ if ( ! isset( $_SESSION['id'] ) )
   header('Location: index.php');
   exit();
 }
+// Buffered so a refused request can be answered as a missing page after the header is built
+$report_ob_floor = ob_get_level();
+ob_start();
 
 $myID = $_SESSION['id'];
 
@@ -21,6 +24,10 @@ global $link;
 include 'lib/utility.php';
 include 'lib/reports.php';
 ini_set('display_errors', 'On');
+
+// The database decides who may read reports; a person with no report access gets a missing page
+if ( report_picker_people( $link ) === null )
+  report_not_found( $report_ob_floor );
 
 // Start displaying page
 $page_title = "View Reports";
@@ -84,10 +91,16 @@ else if ( isset( $_GET['triple'] ) )
    }
 
    $text = tripleDetail( $link, $_GET['triple'], $docTypes );
+   if ( $text === null )
+      report_not_found( $report_ob_floor );
 }
 
 else if ( isset( $_GET['combo'] ) )
+{
    $text = comboDetail( $link, $_GET['combo'] );
+   if ( $text === null )
+      report_not_found( $report_ob_floor );
+}
 
 else
 {

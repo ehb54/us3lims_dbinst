@@ -24,13 +24,14 @@ $userid = $_GET['id'];
 settype( $userid, 'int' );       // Removes any remaining characters in URL
 $code   = $_GET['code'];
 
-$query = "UPDATE people SET activated = 1 " .
-         "WHERE personID=? AND password=? AND activated = 0 AND account_enabled = 1";
-$args = [$userid, $code];
-$stmt = $link->prepare( $query );
-$stmt->bind_param( 'is', ...$args );
+// The database procedure activates the account only for the holder of the code, once, while it is enabled
+$stmt = $link->prepare( "CALL account_activate( ?, ? )" );
+$stmt->bind_param( 'is', $userid, $code );
 $stmt->execute()
-      or die ("Query failed : $query<br/>" . $stmt->error);
+      or die ("Query failed : account_activate<br/>" . $stmt->error);
+$act = $stmt->get_result();
+if ( $act ) $act->close();
+while ( $stmt->more_results() ) { $stmt->next_result(); }
 $stmt->close();
 
 $query = "SELECT count(*) FROM people " .

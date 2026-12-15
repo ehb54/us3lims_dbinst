@@ -7,52 +7,30 @@
  *
  */
 
-include_once __DIR__ . '/access.php';
+require_once __DIR__ . '/report_authority.php';
 
 // Function to create a dropdown for people who have given us permission
 function people_select( $link, $select_name, $personID = NULL )
 {
-  // Caller can pass a selected personID, but we need to check permissions
-  $myID = $_SESSION['id'];
+  // Caller can pass a selected personID, but the database decides who the person may pick
+  $myID = (int) $_SESSION['id'];
+  $people = report_picker_people( $link );
+  if ( $people === null )
+    return "";
   if ( $personID == NULL ) $personID = $myID;
 
-  if ( $_SESSION['userlevel'] < 3 )
-  {
-     // First of all, make an array of all people we are authorized to view
-     // language=MariaDB
-     $query  = "SELECT people.personID, lname, fname "  .
-               "FROM permits, people " .
-               "WHERE collaboratorID = ? " .
-               "AND permits.personID = people.personID " .
-               "ORDER BY lname, fname ";
-  }
-
-  else
-  {
-     // We are admin, so we can view all of them
-     // language=MariaDB
-     $query  = "SELECT personID, lname, fname "  .
-               "FROM people " .
-               "WHERE personID != ? " .
-               "ORDER BY lname, fname ";
-  }
-  $stmt = mysqli_prepare( $link, $query );
-  $stmt->bind_param( "i", $myID );
-  $stmt->execute();
-  $result = $stmt->get_result()
-            or die( "Query failed : $query<br />" . $stmt->error );
   // Create the list box
-  $myName = "{$_SESSION['lastname']}, {$_SESSION['firstname']}";
+  $myName = report_h( "{$_SESSION['lastname']}, {$_SESSION['firstname']}" );
+  $select_name = report_h( $select_name );
   $text  = "<h3>Investigator:</h3>\n";
   $text .= "<select name='$select_name' id='$select_name' size='1'>\n" .
            "    <option value='$myID'>$myName</option>\n";
-  while ( list( $ID, $lname, $fname ) = mysqli_fetch_array( $result ) )
+  foreach ( $people as $p )
   {
+    $ID       = (int) $p['personID'];
     $selected = ( $ID == $personID ) ? " selected='selected'" : "";
-    $text .= "    <option value='$ID'$selected>$lname, $fname</option>\n";
+    $text .= "    <option value='$ID'$selected>" . report_h( "{$p['lname']}, {$p['fname']}" ) . "</option>\n";
   }
-  $result->close();
-  $stmt->close();
   $text .= "  </select>\n";
 
   return $text;
@@ -61,44 +39,30 @@ function people_select( $link, $select_name, $personID = NULL )
 // Function to create a dropdown for available runIDs
 function run_select( $link, $select_name, $current_ID = NULL, $personID = NULL )
 {
-  // Caller can pass a personID to get anybody's report, but we default
-  //   to user's own
-  $myID = $_SESSION['id'];
+  // Caller can pass a personID to get anybody's report, but we default to the user's own. The database
+  //   lists only the reports of an investigator the person may read; otherwise the user's own are shown
+  $myID = (int) $_SESSION['id'];
   if ( $personID == NULL ) $personID = $myID;
 
-  // Check the permits table to be sure user is authorized to view this report
-  if ( ! may_view_owner( $link, $personID ) )
-  {
-     // Ok, user was not authorized
-     $personID = $myID;
-  }
+  $reports = report_list_for( $link, (int) $personID );
+  if ( $reports === null && (int) $personID != $myID )
+    $reports = report_list_for( $link, $myID );
 
   // Account for user selecting the Please select... choice
   $current_ID = ( $current_ID == -1 ) ? NULL : $current_ID;
-  // language=MariaDB
-  $query  = "SELECT report.reportID, runID " .
-            "FROM reportPerson, report " .
-            "WHERE reportPerson.personID = ? " .
-            "AND reportPerson.reportID = report.reportID " .
-            "ORDER BY runID ";
-  $stmt = mysqli_prepare( $link, $query );
-  $stmt->bind_param( "i", $personID );
-  $stmt->execute();
-  $result = $stmt->get_result()
-          or die( "Query failed : $query<br />" . $stmt->error );
 
-  if ( $result->num_rows == 0 ) return "";
+  if ( ! $reports ) return "";
 
+  $select_name = report_h( $select_name );
   $text  = "<h3>Run ID:</h3>\n";
   $text .= "<select name='$select_name' id='$select_name' size='1'>\n" .
            "    <option value='-1'>Please select...</option>\n";
-  while ( list( $reportID, $runID ) = mysqli_fetch_array( $result ) )
+  foreach ( $reports as $r )
   {
+    $reportID = (int) $r['reportID'];
     $selected = ( $current_ID == $reportID ) ? " selected='selected'" : "";
-    $text .= "    <option value='$reportID'$selected>$runID</option>\n";
+    $text .= "    <option value='$reportID'$selected>" . report_h( $r['runID'] ) . "</option>\n";
   }
-  $result->close();
-  $stmt->close();
 
   $text .= "  </select>\n";
 
@@ -113,7 +77,11 @@ function tripleList( $link, $current_ID = NULL )
 
   $text = '';
 
-  if ( isset( $current_ID ) && may_view_report( $link, $current_ID ) )
+  // The report must be one the person may read, whatever ID the request names
+  if ( isset( $current_ID ) && ! report_read_allowed( $link, 'report', $current_ID ) )
+    return '';
+
+  if ( isset( $current_ID ) )
   {
     // We have a legit runID, so let's get a list of triples
     //  associated with the run
@@ -142,7 +110,7 @@ function tripleList( $link, $current_ID = NULL )
       $display = ( $runType == "WA" )
                ? "Cell: $cell; Channel: $channel; Radius: $radius$description"
                : "Cell: $cell; Channel: $channel; Wavelength: $wl$description";
-      $text .= "  <li><a href='view_reports.php?triple=$tripleID'>$display</a></li>\n";
+      $text .= "  <li><a href='view_reports.php?triple=" . (int) $tripleID . "'>" . report_h( $display ) . "</a></li>\n";
     }
     $result->close();
     $stmt->close();
@@ -160,7 +128,10 @@ function combo_info( $link, $current_ID )
 
   $text = '';
 
-  if ( isset( $current_ID ) && may_view_report( $link, $current_ID ) )
+  if ( isset( $current_ID ) && ! report_read_allowed( $link, 'report', $current_ID ) )
+    return '';
+
+  if ( isset( $current_ID ) )
   {
     // We have a legit runID, so let's get a list of triples
     //  associated with the run
@@ -185,7 +156,7 @@ function combo_info( $link, $current_ID )
       while ( list( $tripleID, $dataDesc ) = mysqli_fetch_array( $result ) )
       {
         $description = ( empty($dataDesc) ) ? "" : "$dataDesc";
-        $text .= "  <li><a href='view_reports.php?combo=$tripleID'>$description</a></li>\n";
+        $text .= "  <li><a href='view_reports.php?combo=" . (int) $tripleID . "'>" . report_h( $description ) . "</a></li>\n";
       }
 
       $text .= "</ul><br /><br />\n";
@@ -200,8 +171,10 @@ function combo_info( $link, $current_ID )
 // A function to retrieve the reportTriple detail
 function tripleDetail( $link, $tripleID, $selected_docTypes = array() )
 {
-  if ( ! may_view_triple( $link, $tripleID ) )
-    return "<p>You do not have access to that report.</p>\n";
+  // The triple must belong to a report the person may read; null answers like a missing record
+  if ( ! report_read_allowed( $link, 'triple', $tripleID ) )
+    return null;
+  $tripleID = (int) $tripleID;
 
   // Let's start with header information
   // language=MariaDB
@@ -221,8 +194,9 @@ function tripleDetail( $link, $tripleID, $selected_docTypes = array() )
        = mysqli_fetch_array( $result );
   list ( $cell, $channel, $wl ) = explode( "/", $tripleDesc );
   $radius      = $wl / 1000.0;    // If WA data
-  $description = ( empty($dataDesc) ) ? "" : "; Descr: $dataDesc";
-  $text  = "<h3>Run ID: $runID</h3>\n";
+  $description = ( empty($dataDesc) ) ? "" : "; Descr: " . report_h( $dataDesc );
+  $cell = report_h( $cell ); $channel = report_h( $channel ); $wl = report_h( $wl );
+  $text  = "<h3>Run ID: " . report_h( $runID ) . "</h3>\n";
   $text .= ( $runType == "WA" )
          ? "<h4>Cell: $cell; Channel: $channel; Radius: $radius$description</h4>\n"
          : "<h4>Cell: $cell; Channel: $channel; Wavelength: $wl$description</h4>\n";
@@ -300,7 +274,7 @@ HTML;
   // Make a little link bar
   $links = array();
   foreach ( $atypes as $atype => $alabel )
-    $links[] = "<a href='#$atype'>$atype</a>";
+    $links[] = "<a href='#" . report_h( $atype ) . "'>" . report_h( $atype ) . "</a>";
   // Add solution
   $links[] = "<a href='#solution'>Solution</a>";
   $linkbar = ( count($links) < 2 ) ? "" : ( "Jump to: " . implode( " | ", $links ) );
@@ -327,7 +301,7 @@ HTML;
 
     if ( $result->num_rows < 1 ) continue;
 
-    $text .= "<p class='reporthead'><a name='$atype'></a>$alabel</p>\n" .
+    $text .= "<p class='reporthead'><a name='" . report_h( $atype ) . "'></a>" . report_h( $alabel ) . "</p>\n" .
              "<ul>\n";
     while ( list( $docID, $label, $doctype ) = mysqli_fetch_array( $result ) )
     {
@@ -374,16 +348,18 @@ HTML;
       }
 
       // Add the entry for a document
-      $text .= "  <li><a href='#$atype' class='onclick-show-report-detail-arg' data-arg='$docID'>" .
-               "$subanal{$include_doctype}</a></li>\n";
+      $text .= "  <li><a href='#" . report_h( $atype ) . "' class='onclick-show-report-detail-arg' data-arg='" . (int) $docID . "'>" .
+               report_h( $subanal ) . "{$include_doctype}</a></li>\n";
     }
 
     $text .= "</ul>\n";
 
     // Let's add links to make things easier to get around
-    $self = $_SERVER['PHP_SELF'];
+    $self  = report_h( $_SERVER['PHP_SELF'] );
+    $alabel_h = report_h( $alabel );
+    $personID = (int) $personID; $reportID = (int) $reportID;
     $text .= <<<HTML
-    <form name='$alabel' action='$self' method='post'>
+    <form name='$alabel_h' action='$self' method='post'>
       <p><input type='hidden' name='personID' value='$personID' />
          <input type='hidden' name='reportID' value='$reportID' />
          <input type='submit' name='change_cell' value='Select another report?' />
@@ -421,9 +397,10 @@ HTML;
   $text .= "    </ul>\n";
 
   // Let's add links to make things easier to get around
-  $self = $_SERVER['PHP_SELF'];
+  $self = report_h( $_SERVER['PHP_SELF'] );
+  $personID = (int) $personID; $reportID = (int) $reportID;
   $text .= <<<HTML
-  <form name='$alabel' action='$self' method='post'>
+  <form name='solution' action='$self' method='post'>
     <p><input type='hidden' name='personID' value='$personID' />
        <input type='hidden' name='reportID' value='$reportID' />
        <input type='submit' name='change_cell' value='Select another report?' />
@@ -437,8 +414,9 @@ HTML;
 // A function to retrieve the reportTriple detail for combinations
 function comboDetail( $link, $tripleID )
 {
-  if ( ! may_view_triple( $link, $tripleID ) )
-    return "<p>You do not have access to that report.</p>\n";
+  if ( ! report_read_allowed( $link, 'triple', $tripleID ) )
+    return null;
+  $tripleID = (int) $tripleID;
 
   // Let's start with header information
   // language=MariaDB
@@ -457,7 +435,7 @@ function comboDetail( $link, $tripleID )
   $result->close();
   $stmt->close();
   $text = "<h3>Combinations:</h3>\n" .
-          "<h4>$dataDesc</h4>\n";
+          "<h4>" . report_h( $dataDesc ) . "</h4>\n";
 
   // Now create a list of available analysis types
   $atypes = array();
@@ -493,19 +471,21 @@ function comboDetail( $link, $tripleID )
     $result = $stmt->get_result()
               or die( "Query failed : $query<br />\n" . $stmt->error );
 
-    $text .= "<p class='reporthead'><a name='$atype'></a>$alabel</p>\n" .
+    $text .= "<p class='reporthead'><a name='" . report_h( $atype ) . "'></a>" . report_h( $alabel ) . "</p>\n" .
              "<ul>\n";
     while ( list( $docID, $label ) = mysqli_fetch_array( $result ) )
     {
       list( $anal, $subanal, $doctype ) = explode( ":", $label );
-      $text .= "  <li><a href='#$atype' class='onclick-show-report-detail-arg' data-arg='$docID'>$subanal ($doctype)</a></li>\n";
+      $text .= "  <li><a href='#" . report_h( $atype ) . "' class='onclick-show-report-detail-arg' data-arg='" . (int) $docID . "'>" .
+               report_h( $subanal ) . " (" . report_h( $doctype ) . ")</a></li>\n";
     }
     $result->close();
     $text .= "</ul>\n";
   }
 
   // Let's add a back link to make things easier to get to the list of reports
-  $self = $_SERVER['PHP_SELF'];
+  $self = report_h( $_SERVER['PHP_SELF'] );
+  $personID = (int) $personID; $reportID = (int) $reportID;
   $text .= <<<HTML
   <form action='$self' method='post'>
     <p><input type='hidden' name='personID' value='$personID' />
