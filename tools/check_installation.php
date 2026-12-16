@@ -819,16 +819,35 @@ function check_apache_unquote( $arg )
 }
 
 /*
- * Whether a <FilesMatch> expression matches the backup names (editors' ~ and #
- * files, .bak, .orig, .save, .swp) and no ordinary file.
+ * The expression of the general backup rule dbutils' uslims_upgrade.php step 7
+ * installs (webroot_deny_backups_regex() there; keep the two in step): names
+ * ending in ~, .bak, .orig, .save or .swp, or starting or ending with #, in
+ * any case, whatever the file holds.
  */
-function check_apache_regex_refuses_backups( $regex )
+define( 'CHECK_DENY_BACKUPS_REGEX', '(?i)(^#|#$|~$|\.(bak|orig|save|swp)$)' );
+
+/*
+ * Whether a <FilesMatch> expression is the general backup rule. No probe of
+ * names can show that another expression covers every backup name: one limited
+ * to config.php's names passes any probe built on config.php and leaves
+ * airavata-client-properties.ini.bak served. So any other expression is
+ * coverage that cannot be established, and does not count.
+ */
+function check_apache_regex_is_general( $regex )
+{
+  return $regex === CHECK_DENY_BACKUPS_REGEX;
+}
+
+/*
+ * Whether a <FilesMatch> expression looks like a backup rule: it refuses
+ * config.php~ and no ordinary file. Such a rule that is not the general one is
+ * named in the WARN, as not counting.
+ */
+function check_apache_regex_names_backups( $regex )
 {
   $pattern = "\x01" . $regex . "\x01";
-  foreach ( array( 'config.php~', '#config.php#', '#config.php', 'config.php#', 'config.php.bak',
-                   'config.php.orig', 'config.php.save', '.config.php.swp' ) as $name )
-    if ( @preg_match( $pattern, $name ) !== 1 )
-      return false;
+  if ( @preg_match( $pattern, 'config.php~' ) !== 1 )
+    return false;
   foreach ( array( 'config.php', 'index.php', 'style.css' ) as $name )
     if ( @preg_match( $pattern, $name ) !== 0 )
       return false;
@@ -1073,10 +1092,11 @@ function check_apache_dirs_cover( $dirs, $dir, $tree = false )
  * What Apache's configuration does with backup names and with PHP, from the
  * sections check_apache_files_sections() read and the loaded modules
  * ($modules null when not known):
- *   'deny' file, dirs and why (as check_apache_scope() gives them) for each
- *          rule that refuses the backup names: Require all denied (or 2.2's
- *          Deny from all) and nothing that lets another request in, directly
- *          in a <FilesMatch> (or <Files ~>) whose expression matches them
+ *   'deny' file, dirs, why (as check_apache_scope() gives them) and general
+ *          for each rule that refuses backup names: Require all denied (or
+ *          2.2's Deny from all) and nothing that lets another request in,
+ *          directly in a <FilesMatch> (or <Files ~>) whose expression looks
+ *          like a backup rule; general: the expression is the general rule
  *   'php'  expression and dirs for each section that hands the files it
  *          matches to PHP (SetHandler application/x-httpd-php, or an FPM
  *          pool's proxy:...fcgi://) in every request there; a handler set
@@ -1103,8 +1123,9 @@ function check_apache_backup_facts( $sections, $modules )
       elseif ( preg_match( '/^SetHandler\s+(.+)$/i', $line, $m ) )
         $handler = check_apache_unquote( $m[ 1 ] );
     }
-    if ( $denied && !$let_in && check_apache_regex_refuses_backups( $section[ 'regex' ] ) )
-      $facts[ 'deny' ][] = array( $section[ 'file' ], $dirs, $why );
+    if ( $denied && !$let_in && check_apache_regex_names_backups( $section[ 'regex' ] ) )
+      $facts[ 'deny' ][] = array( $section[ 'file' ], $dirs, $why,
+                                  check_apache_regex_is_general( $section[ 'regex' ] ) );
     if ( $why === '' && $handler !== null
          && preg_match( '#^(application/x-httpd-php|proxy:.*fcgi://.*)$#i', $handler ) )
       $facts[ 'php' ][] = array( $section[ 'regex' ], $dirs );
@@ -1702,10 +1723,11 @@ if ( $GLOBALS[ 'check_backups_reported' ] )
  * The scan finds the copies there are now; a rule in Apache keeps the next one
  * from being served. uslims_upgrade.php step 7 installs lims-deny-backups.conf,
  * which refuses names ending in ~, .bak, .orig, .save or .swp, or starting or
- * ending with #, under the web root. A rule counts only where it applies to
- * every request for a file under the web root: not inside a <VirtualHost>,
- * which leaves the other virtual hosts serving it (see check_apache_scope()).
- * A WARN, not a FAIL: a web server set up another way may refuse them where
+ * ending with #, under the web root. Only that general rule counts, and only
+ * where it applies to every request for a file under the web root: a rule with
+ * another expression may cover only some names (config.php's, say), and one
+ * inside a <VirtualHost> leaves the other virtual hosts serving them (see
+ * check_apache_scope()). A WARN, not a FAIL: a web server set up another way may refuse them where
  * this cannot see.
  */
 if ( $web_root !== '' )
@@ -1720,14 +1742,19 @@ if ( $web_root !== '' )
     $limits    = array();
     foreach ( $facts[ 'deny' ] as $rule )
     {
-      list( $file, $dirs, $why ) = $rule;
-      if ( $why === '' && check_apache_dirs_cover( $dirs, $web_root, true ) )
+      list( $file, $dirs, $why, $general ) = $rule;
+      if ( $general && $why === '' && check_apache_dirs_cover( $dirs, $web_root, true ) )
       {
         $rule_file = $file;
         break;
       }
-      $limits[] = $why !== '' ? "$file refuses them only $why"
-                              : "$file refuses them only in directories that leave part of $web_root out";
+      if ( !$general )
+        $limits[] = "$file refuses only the names its own expression matches, so it does not count; only "
+                  . CHECK_DENY_BACKUPS_REGEX . ' does';
+      elseif ( $why !== '' )
+        $limits[] = "$file refuses them only $why";
+      else
+        $limits[] = "$file refuses them only in directories that leave part of $web_root out";
     }
     $unread = count( $facts[ 'unread' ] );
     $rule_file !== ''
