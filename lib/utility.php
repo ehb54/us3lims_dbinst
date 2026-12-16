@@ -728,11 +728,12 @@ function showClusters()
          count($_SESSION['clusterAuth']) > 0) )
   {
     $text .= <<<HTML
-    <table>
+    <div class='table-scroll'><table>
     <tr><th>Cluster</th><th>Status</th><th>Queue Name</th> <th>Running / Queued</th> <th>Likely Run Wait</th></tr>
 
 HTML;
 
+    $visible_rows = 0;
     $checked  = " checked='checked'";      // check the first one
     $gamcnms  = "";
     $ngamc    = 0;
@@ -744,7 +745,9 @@ HTML;
         $disabled = ( $cluster->status == 'down' ) ? " disabled='disabled'" : "";
         $disabled = ( $cluster->status == 'draining' ) ? " disabled='disabled'" : $disabled;
         $clload   = "<td>n/a</td>";
-	$clstat   = "<td>$cluster->status</td>";
+        $health = htmlspecialchars( (string) $cluster->status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+        $status_label = "<span class='cluster-status $health'>$health</span>";
+        $clstat   = "<td>$status_label</td>";
 
         // Color-code entry based on status and queue counts
         if ( $cluster->status != 'down'  &&  $cluster->status != 'draining' )
@@ -754,8 +757,8 @@ HTML;
           // reports it too, for a different reason -- cluster_warn_tooltip()
           // tells them apart.
           $clstat   = ( $cluster->status == 'warn' )
-                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$cluster->status</td>"
-                    : "<td class='text-green'>$cluster->status</td>";
+                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$status_label</td>"
+                    : "<td class='text-green'>$status_label</td>";
           $cque     = $cluster->queued;
           $crun     = $cluster->running;
   
@@ -767,31 +770,32 @@ HTML;
           {
             $qrrat     = (int)( ( $crun * 100 ) / $cque );
             if ( $qrrat < 80 )
-              $clload     = "<td width=70 BGCOLOR='red'>long</td>";
+              $clload     = "<td class='wait-long'>long</td>";
             else if ( $qrrat > 120 )
-              $clload     = "<td width=70 BGCOLOR='green'>short</td>";
+              $clload     = "<td class='wait-short'>short</td>";
             else
-              $clload     = "<td width=70 BGCOLOR='yellow'>medium</td>";
+              $clload     = "<td class='wait-medium'>medium</td>";
           }
 
           else if ( $cque == 0 )
-            $clload     = "<td BGCOLOR='green'>short</td>";
+            $clload     = "<td class='wait-short'>short</td>";
 
           else
-            $clload     = "<td BGCOLOR='red'>long</td>";
+            $clload     = "<td class='wait-long'>long</td>";
           }
         }
   
         else if ( $cluster->status == 'down' )
         {
-          $clstat   = "<td class='text-red'>$cluster->status</td>";
+          $clstat   = "<td class='text-red'>$status_label</td>";
         }
   
         else if ( $cluster->status == 'draining' )
         {
-          $clstat   = "<td class='text-darkviolet'>$cluster->status</td>";
+          $clstat   = "<td class='text-darkviolet'>$status_label</td>";
         }
 
+        ++$visible_rows;
         $clname = $cluster->name;
         if ( preg_match( '/-gamc/', $cluster->short_name ) )
         {  // Keep track of "-gamc" type names
@@ -814,6 +818,8 @@ HTML;
            $checked = "";
       }
     }
+    if ( $visible_rows === 0 )
+      $text .= "<tr><td colspan='5'>No clusters are listed for this account.</td></tr>";
     $mctext = "";
     if ( $ngamc > 0 )
     {  // Add note about choosing "-gamc" cluster
@@ -825,7 +831,7 @@ HTML;
 
     $text .= <<<HTML
     $mctext
-    </table>
+    </table></div>
 
 HTML;
   }
@@ -856,7 +862,8 @@ function tigre( $force_pmg = false )
   if ( $_SESSION['userlevel'] < 2 )
     return( "" );
 
-  $text = "    <fieldset class='mt-1em' id='clusters'>\n" .
+  $fieldset_id = $force_pmg ? 'parallel-clusters' : 'clusters';
+  $text = "    <fieldset class='mt-1em cluster-options' id='$fieldset_id'>\n" .
           "      <legend>Select Cluster</legend>\n";
 
   ## do we have mgroupcount && mc_iterations > 1?
@@ -878,7 +885,7 @@ function tigre( $force_pmg = false )
          count($_SESSION['clusterAuth']) > 0) )
   {
     $text .= <<<HTML
-    <table>
+    <div class='table-scroll'><table>
     <tr><th>Cluster</th><th>Status</th><th>Queue Name</th> <th>Running / Queued</th> <th>Likely Run Wait</th></tr>
 
 HTML;
@@ -932,7 +939,9 @@ HTML;
         $disabled = ( $cluster->status == 'down' ) ? " disabled='disabled'" : "";
         $disabled = ( $cluster->status == 'draining' ) ? " disabled='disabled'" : $disabled;
         $clload   = "<td>n/a</td>";
-        $clstat   = "<td>$cluster->status</td>";
+        $health = htmlspecialchars( (string) $cluster->status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+        $status_label = "<span class='cluster-status $health'>$health</span>";
+        $clstat   = "<td>$status_label</td>";
 
         // Color-code entry based on status and queue counts
         if ( $cluster->status != 'down'  &&  $cluster->status != 'draining' )
@@ -942,8 +951,8 @@ HTML;
           // reports it too, for a different reason -- cluster_warn_tooltip()
           // tells them apart.
           $clstat   = ( $cluster->status == 'warn' )
-                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$cluster->status</td>"
-                    : "<td class='text-green'>$cluster->status</td>";
+                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$status_label</td>"
+                    : "<td class='text-green'>$status_label</td>";
           $cque     = $cluster->queued;
           $crun     = $cluster->running;
   
@@ -955,29 +964,29 @@ HTML;
           {
             $qrrat     = (int)( ( $crun * 100 ) / $cque );
             if ( $qrrat < 80 )
-              $clload     = "<td width=70 BGCOLOR='red'>long</td>";
+              $clload     = "<td class='wait-long'>long</td>";
             else if ( $qrrat > 120 )
-              $clload     = "<td width=70 BGCOLOR='green'>short</td>";
+              $clload     = "<td class='wait-short'>short</td>";
             else
-              $clload     = "<td width=70 BGCOLOR='yellow'>medium</td>";
+              $clload     = "<td class='wait-medium'>medium</td>";
           }
 
           else if ( $cque == 0 )
-            $clload     = "<td BGCOLOR='green'>short</td>";
+            $clload     = "<td class='wait-short'>short</td>";
 
           else
-            $clload     = "<td BGCOLOR='red'>long</td>";
+            $clload     = "<td class='wait-long'>long</td>";
           }
         }
   
         else if ( $cluster->status == 'down' )
         {
-          $clstat   = "<td class='text-red'>$cluster->status</td>";
+          $clstat   = "<td class='text-red'>$status_label</td>";
         }
   
         else if ( $cluster->status == 'draining' )
         {
-          $clstat   = "<td class='text-darkviolet'>$cluster->status</td>";
+          $clstat   = "<td class='text-darkviolet'>$status_label</td>";
         }
 
         $clname = $cluster->name;
@@ -1012,8 +1021,8 @@ HTML;
 ##    }
     $text .= <<<HTML
     $mctext
-    </table>
-    <p><input class='submit' type='submit' name='TIGRE' value='Submit'/></p>
+    </table></div>
+    <p><input class='submit action-primary' type='submit' name='TIGRE' value='Submit'/></p>
 
 HTML;
   }

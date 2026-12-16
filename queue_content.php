@@ -257,6 +257,10 @@ foreach( $display_info as $display )
 
   $db_info = ( $_SESSION['userlevel'] >= 2 ) ? "$database (ID: $HPCAnalysisRequestID)" : "";
 
+  // Each job's rows are one tbody carrying its status, so the stylesheet can
+  // mark the whole record.
+  $statusEsc = htmlspecialchars( $queueStatus, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+  $content .= "<tbody class='queue_job $statusEsc'>\n";
   $content .= "<tr><th><input type='checkbox' class='select_job' data-gfacid='$gfacID' data-cluster='$cancel_cluster' data-runid='$runID' data-analtype='$analType' data-status='$queueStatus' />Run ID:</th>\n" .
             "<td colspan='3'>$runID $triple $db_info</td>\n" .
             "<td rowspan='6'>\n" .
@@ -268,7 +272,6 @@ foreach( $display_info as $display )
       $clusterName = "metascheduler:" . $display['cluster_executing'];
   }
 
-  $statusEsc = htmlspecialchars( $queueStatus, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
   $content .= <<<HTML
   <tr><th>Owner:</th>
       <td colspan='3'>$jobEmail</td></tr>
@@ -277,7 +280,7 @@ foreach( $display_info as $display )
       <td colspan='3'>$lastMessage</td></tr>
 
   <tr><th>Status:</th>
-      <td><span class='queue-status $statusEsc'>$statusEsc</span></td>
+      <td class='status_cell'><span class='queue-status $statusEsc'>$statusEsc</span></td>
       <th>Analysis Type:</th>
       <td>$analType</td></tr>
 
@@ -288,6 +291,7 @@ foreach( $display_info as $display )
 
   <tr><th>Last Status Update:</th>
       <td>$updateTime</td></tr>
+  </tbody>
 
   <tr><td colspan='5' class='decoration'><hr/></td></tr>
 HTML;
