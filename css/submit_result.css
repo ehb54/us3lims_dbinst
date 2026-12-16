@@ -5,21 +5,21 @@
   margin                : 1em 0;
   padding               : 0.5em 1.5em 1em;
   border                : 1px solid #C9CED6;
-  border-left           : 6px solid #94BA65;
+  border-left           : 6px solid var(--status-green);
   border-radius         : 4px;
   background-color      : #FFFFFF;
 }
 
 .submit-result-received {
-  border-left-color     : #2B6CB0;
+  border-left-color     : var(--status-blue);
 }
 
 .submit-result-bad {
-  border-left-color     : #CC3333;
+  border-left-color     : var(--status-red);
 }
 
 .submit-result-check {
-  border-left-color     : #D9962B;
+  border-left-color     : var(--status-amber);
 }
 
 .submit-result h2 {
@@ -64,10 +64,10 @@
 }
 
 .submit-result-failed td:last-child {
-  color                 : #CC3333;
+  color                 : var(--status-red);
 }
 
 .submit-result-unknown td:last-child,
 .submit-result-untracked td:last-child {
-  color                 : #8A5A00;
+  color                 : var(--status-amber);
 }

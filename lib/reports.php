@@ -43,7 +43,7 @@ function people_select( $link, $select_name, $personID = NULL )
             or die( "Query failed : $query<br />" . $stmt->error );
   // Create the list box
   $myName = "{$_SESSION['lastname']}, {$_SESSION['firstname']}";
-  $text  = "<h3>Investigator:</h3>\n";
+  $text  = "<label class='field-label' for='$select_name'>Investigator:</label>\n";
   $text .= "<select name='$select_name' id='$select_name' size='1'>\n" .
            "    <option value='$myID'>$myName</option>\n";
   while ( list( $ID, $lname, $fname ) = mysqli_fetch_array( $result ) )
@@ -89,7 +89,7 @@ function run_select( $link, $select_name, $current_ID = NULL, $personID = NULL )
 
   if ( $result->num_rows == 0 ) return "";
 
-  $text  = "<h3>Run ID:</h3>\n";
+  $text  = "<label class='field-label' for='$select_name'>Run ID:</label>\n";
   $text .= "<select name='$select_name' id='$select_name' size='1'>\n" .
            "    <option value='-1'>Please select...</option>\n";
   while ( list( $reportID, $runID ) = mysqli_fetch_array( $result ) )

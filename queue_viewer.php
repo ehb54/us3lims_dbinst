@@ -51,7 +51,7 @@ $sort_order = $_SESSION['queue_viewer_sort_order'] ?? 'submitTime';
 // Start displaying page
 $page_title = "Queue Viewer";
 $js     = 'js/queue_viewer.js';
-$css    = 'css/queue_viewer.css?v=1e51adc1d2c0';
+$css    = 'css/queue_viewer.css?v=c42e4d8befeb';
 include 'header.php';
 ?>
 <!-- Begin page content -->
