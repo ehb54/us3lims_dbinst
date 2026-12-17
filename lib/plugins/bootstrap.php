@@ -18,6 +18,7 @@ require_once __DIR__ . '/Host/Registry.php';
 require_once __DIR__ . '/Host/Diagnostics.php';
 require_once __DIR__ . '/Host/Dispatcher.php';
 require_once __DIR__ . '/Host/RequestIdentity.php';
+require_once __DIR__ . '/Host/PermissionGate.php';
 require_once __DIR__ . '/Host/RequestContext.php';
 
 /**
@@ -41,7 +42,7 @@ function lims_plugin_registry( string $dbname ): \USLIMS\Plugin\Host\Registry
 }
 
 /** Return links for built-in sections and complete heading/link groups for custom sections. */
-function lims_plugin_sidebar( string $org_site, string $dbname ): array
+function lims_plugin_sidebar( string $org_site, string $dbname, ?\mysqli $db = null ): array
 {
   $links = array();
   $custom = '';
@@ -50,7 +51,22 @@ function lims_plugin_sidebar( string $org_site, string $dbname ): array
     $registry = lims_plugin_registry( $dbname );
     if ( !\USLIMS\Plugin\Host\Dispatcher::sessionAllows( $_SESSION ?? array(), $registry->config()->instance ) )
       return array( array(), '' );
-    foreach ( $registry->menuSections() as $id => $section )
+    // Some academic pages have no open connection. A menu failure must not
+    // terminate the surrounding page, and empty deployments need no database.
+    if ( !$db && $registry->permissionCatalog() && isset( $GLOBALS['dbhost'], $GLOBALS['dbusername'], $GLOBALS['dbpasswd'] ) )
+    {
+      $db = @mysqli_connect( $GLOBALS['dbhost'], $GLOBALS['dbusername'], $GLOBALS['dbpasswd'], $dbname );
+    }
+    $gate = null;
+    $token = $_SESSION['actor_token'] ?? null;
+    if ( $db && ( is_string( $token ) && $token !== '' ||
+                  ( $token === null && !isset( $_SESSION['stored_userlevel'] ) ) ) )
+    {
+      $id = (int) $_SESSION['loginID'];
+      $gate = new \USLIMS\Plugin\Host\PermissionGate( $registry, $db,
+        new \USLIMS\Plugin\Host\RequestIdentity( $db, $id, (int) ( $_SESSION['id'] ?? $id ), $token ) );
+    }
+    foreach ( $registry->menuSections( $gate ) as $id => $section )
     {
       $html = '';
       foreach ( $section['items'] as $item )

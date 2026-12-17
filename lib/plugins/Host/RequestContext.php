@@ -12,6 +12,7 @@ final class RequestContext implements Context
   private $instanceId;
   /** @var RequestIdentity */
   private $identity;
+  private $gate;
   /** @var \mysqli */
   private $db;
   /** @var array{title:string,html:string}|null */
@@ -41,6 +42,8 @@ final class RequestContext implements Context
     $this->pluginId    = $pluginId;
     $this->instanceId  = $instanceId;
     $this->identity    = new RequestIdentity( $db, $loginId, $investigatorId ?? $loginId, $actorToken );
+    if ( $registry )
+      $this->gate = new PermissionGate( $registry, $db, $this->identity );
     $this->db          = $db;
     $this->csrfToken   = $csrfToken;
     $this->operationId = $operationId;
@@ -67,6 +70,21 @@ final class RequestContext implements Context
     return $this->identity->callAsActor( $procedure, $args );
   }
 
+  public function can( string $permission ): bool
+  {
+    return $this->gate && $this->gate->can( $permission );
+  }
+
+  public function permissionCatalog(): array
+  {
+    return $this->registry ? $this->registry->permissionCatalog() : array();
+  }
+
+  public function allowsAction( Manifest $manifest, string $action ): bool
+  {
+    return $this->gate && $this->gate->allows( $manifest, $action );
+  }
+
   public function db(): \mysqli
   {
     return $this->db;
@@ -81,7 +99,7 @@ final class RequestContext implements Context
   public function destinationUrl( string $id, string $action, array $params = array() ): ?string
   {
     $plugin = $this->registry ? $this->registry->available( $id ) : null;
-    if ( !$plugin || ( $plugin->manifest->methods[$action] ?? null ) !== 'GET' )
+    if ( !$plugin || ( $plugin->manifest->methods[$action] ?? null ) !== 'GET' || !$this->allowsAction( $plugin->manifest, $action ) )
       return null;
     return 'plugin.php?' . http_build_query( array( 'plugin' => $id, 'action' => $action ) + $params, '', '&' );
   }

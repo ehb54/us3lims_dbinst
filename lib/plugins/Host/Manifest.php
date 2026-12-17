@@ -23,6 +23,10 @@ final class Manifest
   public $version;
   /** @var string[] Actions that use the LIMS investigator selection. */
   public $delegation = array();
+  public $permissions = array();
+  public $actionPermissions = array();
+  public $permissionProvider = false;
+  public $delegationPermission;
   /** @var array{section:string,sectionLabel?:string,label:string,action:string}|null */
   public $menu;
   /** @var array[] every landing link, the first being $menu */
@@ -128,6 +132,39 @@ final class Manifest
       $m->methods[ $name ] = $method;
     }
 
+    $m->permissionProvider = $lims['permissionProvider'] ?? false;
+    if ( !is_bool( $m->permissionProvider ) )
+      throw new ManifestException( 'invalid permissionProvider flag' );
+    if ( array_key_exists( 'permissions', $lims ) )
+    {
+      if ( !is_array( $lims['permissions'] ) || !$lims['permissions'] )
+        throw new ManifestException( 'expected named permissions' );
+      foreach ( $lims['permissions'] as $name => $spec )
+      {
+        $key = str_replace( '-', '_', $m->id ) . '.' . $name;
+        if ( !is_string( $name ) || strlen( $key ) > 128 ||
+             !preg_match( '/^[a-z][a-z0-9_]*(?:[.][a-z][a-z0-9_]*)*$/D', $name ) ||
+             !is_array( $spec ) || !is_string( $spec['label'] ?? null ) ||
+             trim( $spec['label'] ) === '' || strlen( $spec['label'] ) > 120 ||
+             !is_array( $spec['levels'] ?? null ) || !is_array( $spec['actions'] ?? null ) || array_values( $spec['actions'] ) !== $spec['actions'] ||
+             array_values( $spec['levels'] ) !== $spec['levels'] ||
+             ( !$spec['actions'] && ( $lims['delegationPermission'] ?? null ) !== $name ) )
+          throw new ManifestException( 'invalid permission declaration' );
+        foreach ( $spec['levels'] as $level )
+          if ( !is_int( $level ) || $level < 1 || $level > 5 )
+            throw new ManifestException( 'invalid permission level' );
+        foreach ( $spec['actions'] as $action )
+        {
+          if ( !is_string( $action ) || !isset( $m->actions[$action] ) || isset( $m->actionPermissions[$action] ) )
+            throw new ManifestException( 'unknown or duplicate permission action' );
+          $m->actionPermissions[$action] = $key;
+        }
+        $m->permissions[$key] = array( 'plugin' => $m->id, 'label' => $spec['label'], 'levels' => $spec['levels'] );
+      }
+      if ( count( $m->actionPermissions ) !== count( $m->actions ) )
+        throw new ManifestException( 'map each action to a permission' );
+    }
+
     $delegation = $lims['delegation'] ?? null;
     if ( !is_array( $delegation ) || array_values( $delegation ) !== $delegation )
       throw new ManifestException( 'declare delegation as a list of action names' );
@@ -136,6 +173,14 @@ final class Manifest
       if ( !is_string( $action ) || !isset( $m->actions[$action] ) || in_array( $action, $m->delegation, true ) )
         throw new ManifestException( 'delegation must name distinct declared actions' );
       $m->delegation[] = $action;
+    }
+
+    if ( array_key_exists( 'delegationPermission', $lims ) )
+    {
+      $name = $lims['delegationPermission'];
+      if ( !$m->delegation || !is_string( $name ) || !isset( $lims['permissions'][$name] ) )
+        throw new ManifestException( 'unknown delegation permission' );
+      $m->delegationPermission = str_replace( '-', '_', $m->id ) . '.' . $name;
     }
 
     if ( array_key_exists( 'health', $lims ) )

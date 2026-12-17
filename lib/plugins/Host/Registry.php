@@ -161,8 +161,17 @@ final class Registry
     return isset( $plugins[ $id ] ) && $plugins[ $id ]->available() ? $plugins[ $id ] : null;
   }
 
+  public function permissionCatalog(): array
+  {
+    $catalog = array();
+    foreach ( $this->plugins() as $p )
+      if ( $p->installed )
+        $catalog += $p->manifest->permissions;
+    return $catalog;
+  }
+
   /** Available landing links grouped by stable section ID. */
-  public function menuSections(): array
+  public function menuSections( ?PermissionGate $gate = null ): array
   {
     $sections = array();
     // deployment() sorts plugin IDs. The first available contributor supplies the heading.
@@ -172,6 +181,8 @@ final class Registry
         continue;
       foreach ( $p->manifest->menus as $menu )
       {
+        if ( $p->manifest->permissions && ( !$gate || !$gate->allows( $p->manifest, $menu['action'] ) ) )
+          continue;
         $section = $menu['section'];
         if ( !isset( $sections[$section] ) )
           $sections[$section] = array( 'heading' => $menu['sectionLabel'] ?? null, 'items' => array() );

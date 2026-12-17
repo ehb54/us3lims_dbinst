@@ -56,6 +56,10 @@ always comes from the manifest.
       "api": 1,
       "delegation": [],
       "id": "gmp-reports",
+      "permissions": {
+        "report.view": { "label": "View reports", "levels": [1, 2, 3, 4, 5], "actions": ["list"] },
+        "report.sign": { "label": "Sign reports", "levels": [2, 3, 4, 5], "actions": ["sign"] }
+      },
       "menu": { "section": "gmp", "sectionLabel": "GMP", "label": "GMP Reports", "action": "list" },
       "stylesheets": ["assets/gmp-reports.css"],
       "actions": {
@@ -79,6 +83,49 @@ script path that is not a plain relative `.css` or `.js` path or is missing, or 
 underscores or hyphens. Only the filename may contain dots, separating nonempty
 parts. For example, `assets/app.min.js` is valid. Both `assets/App.css` and
 `dist/v1.2/app.js` make the package unavailable.
+
+## Configurable permissions
+
+Use `extra.lims.permissions` to publish actions to a permission editor. A local
+key consists of lowercase names separated by dots. Start each name with a
+letter and use letters, digits and underscores. Core prefixes the package ID
+with hyphens converted to underscores. The full key is at most 128 characters.
+Keep it stable across releases so a site's policy stays attached to the same operation.
+
+Each label describes one capability. The `levels` list gives its defaults
+for levels 1 through 5. The `actions` list covers the corresponding GET and
+POST routes. When a package declares permissions every action must appear
+exactly once. Packages without this section retain handler authorization and
+do not appear in the configurable catalog.
+
+An optional `delegationPermission` names a local permission required in
+addition to the action's permission when working for a different investigator.
+It may have an empty actions list. Always check it inside a handler that offers
+its own investigator picker. The academic selector still requires level 3.
+
+Core checks the signed-in actor before loading a handler and filters sidebar
+and destination links. Calling `$context->can('gmp_reports.report.sign')` lets
+a handler hide a form or refuse the same operation inside a shared action.
+Unknown keys and unavailable destinations return false. A successful check
+does not replace checks on the record, instrument, role or signature. Workers
+and other entry points must enforce their own authorization.
+
+### Optional database policy
+
+A policy provider declares `permissionProvider: true` and installs the
+read-only procedure `lims_plugin_permissions(personID)` in the instance
+database. The ID comes from the server login. Return a single result set.
+The first row contains `personID` and `effective_level`. Following rows carry
+one resolved override per `permission_key`, with `allowed` equal to 0 or 1.
+Omitted keys inherit the manifest defaults. The host checks the actor's
+account separately and caches decisions only within the request.
+
+A classic installation with no provider and no such procedure uses the
+actor's current level and manifest defaults. A missing procedure with a
+deployed provider or a failed lookup blocks managed actions. The procedure
+continues to apply when the editor is disabled. Installing the editor alone
+does not change the sign-in flow. Administration that requires an actor
+session still needs a sign-in which supplies one.
 
 ## Styling and scripts
 
@@ -231,6 +278,8 @@ for their declared method. `$query` is the GET parameters without `plugin` and
 | `investigatorId()`, `investigator()`, `isDelegated()` | Data owner ID, active person's personID/fname/lname, and whether this action works for another person |
 | `hasActorSession()`, `callAsActor($procedure, $args)` | Whether a database session credential exists, and a token-first procedure call returning ordered sets of associative rows. Use a fixed procedure name and integer, string or null arguments. Check the returned status. Missing credentials cause a refusal |
 | `destinationUrl()`, `destinationReady()`, `workerReady()` | Cross-package links and readiness checks described under Plugin sets |
+| `can($permission)` | Actor's decision for a fully qualified key on an available package |
+| `permissionCatalog()` | Installed keys mapped to plugin ID, label and default levels, including disabled packages |
 | `db()` | The instance's existing `mysqli` connection with `MYSQLI_REPORT_OFF`. Check for `false` from failed queries and prepares, even on PHP 8.1+ |
 | `actionUrl($action, $params)` | Relative URL of another action of the same plugin |
 | `renderPage($title, $html)` | Show HTML inside the LIMS layout after the handler returns |

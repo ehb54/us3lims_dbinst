@@ -37,7 +37,9 @@ function plugin_error_page( int $status, string $reason, string $plugin, string 
   $messages = array(
     400 => 'The request is not valid.',
     401 => 'Please log in to continue.',
-    403 => 'The form could not be accepted. Reload the page and submit it again.',
+    403 => $reason === IdentityRefused::class
+      ? 'You do not have permission to perform this action with the current selection.'
+      : 'The form could not be accepted. Reload the page and submit it again.',
     404 => 'The requested page was not found.',
     405 => 'This page does not accept that kind of request.',
     500 => 'The request could not be completed.',
@@ -130,6 +132,8 @@ else
         throw new IdentityRefused( 'Investigator selection no longer allowed' );
       $context->investigator();
     }
+    if ( !$context->allowsAction( $route->plugin->manifest, $route->action ) )
+      throw new IdentityRefused( 'Permission denied' );
     $handler = Dispatcher::handler( $route );
     // Even a small php.ini output_buffering setting copies a single large echo.
     // Leave custom handlers (e.g. compression) and any existing output alone.

@@ -22,6 +22,11 @@ interface Context
   public function investigator(): array;
   public function userLevel(): int;
 
+  /** Check a fully qualified permission for the actor. Unknown keys are denied. */
+  public function can( string $permission ): bool;
+  /** Installed permission keys mapped to plugin, label and default levels. */
+  public function permissionCatalog(): array;
+
   /** Whether the instance sign-in supplied a database actor session. */
   public function hasActorSession(): bool;
   /** Call a fixed token-first procedure. Pass only the remaining positional arguments. */

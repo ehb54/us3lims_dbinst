@@ -29,7 +29,7 @@ if ( $userlevel > 0 && isset( $dbname ) )
   if ( $plugins_provisioned )
   {
     require_once __DIR__ . '/lib/plugins/bootstrap.php';
-    list( $plugin_links, $custom_sections ) = lims_plugin_sidebar( $org_site, (string) $dbname );
+    list( $plugin_links, $custom_sections ) = lims_plugin_sidebar( $org_site, (string) $dbname, $link ?? null );
   }
 }
 
