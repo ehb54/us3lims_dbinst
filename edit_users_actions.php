@@ -321,7 +321,7 @@ function do_update($link)
     return;
   }
 
-  $activated       = ( $_POST['activated'] == 'on' ) ? 1 : 0;
+  $activated       = ( isset( $_POST['activated'] ) && $_POST['activated'] == 'on' ) ? 1 : 0;
   $account_enabled = ( isset( $_POST['account_enabled'] ) && $_POST['account_enabled'] == 'on' ) ? 1 : 0;
   $userlevel       = intval( $_POST['userlevel'] );
   $advancelevel    = $_POST['advancelevel'];
