@@ -77,7 +77,8 @@ final class PermissionGate
       if ( $this->db->errno !== 1305 )
         throw new \RuntimeException( 'Policy lookup unavailable' );
       foreach ( $this->registry->plugins() as $plugin )
-        if ( !$plugin->manifest || $plugin->manifest->permissionProvider )
+        if ( $plugin->recordedProvider === true || ( $plugin->manifest
+             ? $plugin->manifest->permissionProvider : $plugin->recordedProvider !== false ) )
           throw new \RuntimeException( 'Policy provider unavailable' );
       $this->level = $actor['userlevel'];
       return;
@@ -87,6 +88,10 @@ final class PermissionGate
       $head = $result->fetch_assoc();
       if ( !$head || (int) $head['personID'] !== $id || !isset( $head['effective_level'] ) )
         throw new \RuntimeException( 'Invalid policy response' );
+      // Both lookups use the same database authority. An entitlement may
+      // change between reads. Do not authorize a mixed actor snapshot.
+      if ( $this->identity->hasActorSession() && (int) $head['effective_level'] !== $actor['userlevel'] )
+        throw new \RuntimeException( 'Actor authority changed during request' );
       $this->level = (int) $head['effective_level'];
       while ( $row = $result->fetch_assoc() )
       {

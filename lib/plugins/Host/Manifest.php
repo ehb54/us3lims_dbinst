@@ -11,6 +11,12 @@ final class ManifestException extends \RuntimeException
 final class Manifest
 {
   const API = 1;
+  const API_REVISION = 1;
+  const FIELDS = array( 'api', 'apiRevision', 'id', 'actions', 'menu', 'stylesheets', 'scripts',
+                        'delegation', 'delegationPermission', 'permissions', 'permissionProvider', 'health', 'settings' );
+
+  /** Minimum host revision. Zero denotes a legacy package without a minimum. */
+  public $apiRevision = 0;
   const SECTIONS = array( 'navigation', 'project', 'analysis', 'status-monitor', 'general' );
 
   /** @var string */
@@ -92,7 +98,20 @@ final class Manifest
     if ( ( $lims['api'] ?? null ) !== self::API )
       throw new ManifestException( 'unsupported plugin API ' . json_encode( $lims['api'] ?? null ) );
 
+    foreach ( array_keys( $lims ) as $field )
+      if ( !in_array( $field, self::FIELDS, true ) )
+        throw new ManifestException( 'unknown extra.lims field ' . $field );
+    if ( array_key_exists( 'apiRevision', $lims ) )
+    {
+      if ( !is_int( $lims['apiRevision'] ) || $lims['apiRevision'] < 1 )
+        throw new ManifestException( 'extra.lims.apiRevision must be a positive integer' );
+      if ( $lims['apiRevision'] > self::API_REVISION )
+        throw new ManifestException( 'requires plugin API v1 revision ' . $lims['apiRevision'] .
+                                     ', host supports revision ' . self::API_REVISION );
+    }
+
     $m = new self();
+    $m->apiRevision = $lims['apiRevision'] ?? 0;
     $m->dir     = $dir;
     $m->name    = is_string( $data['name'] ?? null ) ? $data['name'] : '';
     $m->id      = is_string( $lims['id'] ?? null ) ? $lims['id'] : '';

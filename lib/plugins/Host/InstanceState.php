@@ -92,18 +92,18 @@ final class InstanceState
   }
 
   /** @return array<string,string> plugin ID => installed version */
-  public function deployment(): array
+  public function deployment( ?array &$providers = null ): array
   {
-    $out = $this->readJson( 'deployment.json', 'plugins', false );
+    $out = $this->readJson( 'deployment.json', 'plugins', false, $providers );
     ksort( $out );
     return $out;
   }
 
-  public function recordDeployment( string $id, ?string $version ): void
+  public function recordDeployment( string $id, ?string $version, ?bool $provider = null ): void
   {
-    $this->locked( function () use ( $id, $version ) {
+    $this->locked( function () use ( $id, $version, $provider ) {
       // The validated content read under the lock is what gets updated.
-      $plugins = $this->readJson( 'deployment.json', 'plugins', true );
+      $plugins = $this->readJson( 'deployment.json', 'plugins', true, $providers );
       // Disable first so an interrupted removal can only leave a disabled package.
       if ( $version === null || !isset( $plugins[$id] ) )
         $this->clearEnabled( array( $id ) );
@@ -111,16 +111,26 @@ final class InstanceState
         unset( $plugins[ $id ] );
       else
         $plugins[ $id ] = $version;
-      ksort( $plugins );
-      $this->writeJson( 'deployment.json', array( 'plugins' => (object) $plugins ) );
+      unset( $providers[$id] );
+      if ( $version !== null && $provider !== null )
+        $providers[$id] = $provider;
+      $this->writeDeployment( $plugins, $providers );
     } );
   }
 
-  /** Publish one validated group of packages without losing concurrent installs. */
-  public function recordSet( array $expected, array $updates ): void
+  private function writeDeployment( array $plugins, array $providers ): void
   {
-    $this->locked( function () use ( $expected, $updates ) {
-      $current = $this->readJson( 'deployment.json', 'plugins', true );
+    ksort( $plugins );
+    ksort( $providers );
+    $this->writeJson( 'deployment.json', array( 'plugins' => (object) $plugins,
+                                              'permissionProviders' => (object) $providers ) );
+  }
+
+  /** Publish one validated group of packages without losing concurrent installs. */
+  public function recordSet( array $expected, array $updates, array $providerFlags = array() ): void
+  {
+    $this->locked( function () use ( $expected, $updates, $providerFlags ) {
+      $current = $this->readJson( 'deployment.json', 'plugins', true, $providers );
       ksort( $current );
       if ( $expected !== $current )
         throw new \RuntimeException( 'Deployment changed during staging. Check the set again.' );
@@ -130,10 +140,12 @@ final class InstanceState
              !preg_match( '/^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/D', $version ) || strpos( $version, '..' ) !== false )
           throw new \InvalidArgumentException( 'Invalid package in set' );
         $current[$id] = $version;
+        unset( $providers[$id] );
+        if ( is_bool( $providerFlags[$id] ?? null ) )
+          $providers[$id] = $providerFlags[$id];
       }
       $this->clearEnabled( array_keys( array_diff_key( $updates, $expected ) ) );
-      ksort( $current );
-      $this->writeJson( 'deployment.json', array( 'plugins' => (object) $current ) );
+      $this->writeDeployment( $current, $providers );
     } );
   }
 
@@ -231,8 +243,9 @@ final class InstanceState
    * string versions for "plugins". A missing file is empty. An unreadable or wrong-shaped file
    * reads as empty, except before a rewrite ($strict), which must not drop its records.
    */
-  private function readJson( string $name, string $key, bool $strict ): array
+  private function readJson( string $name, string $key, bool $strict, ?array &$providers = null ): array
   {
+    $providers = array();
     $text = $this->read( $name );
     if ( $text === null )
       return array();
@@ -249,6 +262,11 @@ final class InstanceState
       {
         if ( !is_string( $id ) || !Manifest::isPluginId( $id ) || !is_string( $version ) )
           $out = null;
+        // Old records have no flag. An unreadable package of unknown type
+        // cannot safely be assumed to be an ordinary plugin.
+        if ( ( $data->permissionProviders ?? null ) instanceof \stdClass &&
+             is_bool( $data->permissionProviders->$id ?? null ) )
+          $providers[$id] = $data->permissionProviders->$id;
       }
     }
     if ( $out === null )

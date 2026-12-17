@@ -114,8 +114,19 @@ final class RequestContext implements Context
       $plugin = $this->registry->available( $id );
       require_once $plugin->manifest->dir . '/vendor/autoload.php';
       $class = $plugin->manifest->actions[$action];
-      return is_callable( array( $class, 'ready' ) ) &&
-          $class::ready( $this->db, $this->registry->state()->dir() . '/data/' . $id, $needs ) === true;
+      if ( !method_exists( $class, 'ready' ) )
+        return false;
+      // PHP accepts extra arguments on user functions. Reject a partial contract
+      // before a handler can accidentally ignore a required workflow check.
+      $method = new \ReflectionMethod( $class, 'ready' );
+      if ( !$method->isPublic() || !$method->isStatic() || $method->getNumberOfParameters() !== 3 ||
+           (string) $method->getReturnType() !== 'bool' )
+        throw new \UnexpectedValueException( 'Bad readiness signature' );
+      $types = array( 'mysqli', 'string', 'array' );
+      foreach ( $method->getParameters() as $index => $param )
+        if ( (string) $param->getType() !== $types[$index] || $param->isPassedByReference() || $param->isVariadic() )
+          throw new \UnexpectedValueException( 'Bad readiness parameter' );
+      return $class::ready( $this->db, $this->registry->state()->dir() . '/data/' . $id, $needs ) === true;
     }
     catch ( \Throwable $e )
     {
@@ -132,7 +143,9 @@ final class RequestContext implements Context
       return false;
     $file = $this->registry->state()->dir() . "/data/$id/worker-$worker.json";
     $status = json_decode( (string) @file_get_contents( $file ), true );
-    $age = time() - (int) ( $status['time'] ?? 0 );
+    if ( !is_int( $status['time'] ?? null ) || $status['time'] <= 0 )
+      return false;
+    $age = $this->registry->now() - $status['time'];
     return $age >= 0 && $age <= 300 && ( $status['version'] ?? null ) === $plugin->version;
   }
 

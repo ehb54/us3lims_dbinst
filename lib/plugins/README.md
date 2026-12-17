@@ -54,6 +54,7 @@ always comes from the manifest.
   "extra": {
     "lims": {
       "api": 1,
+      "apiRevision": 1,
       "delegation": [],
       "id": "gmp-reports",
       "permissions": {
@@ -83,6 +84,20 @@ script path that is not a plain relative `.css` or `.js` path or is missing, or 
 underscores or hyphens. Only the filename may contain dots, separating nonempty
 parts. For example, `assets/app.min.js` is valid. Both `assets/App.css` and
 `dist/v1.2/app.js` make the package unavailable.
+
+### API v1 revision 1
+
+The host publishes `Manifest::API` and `Manifest::API_REVISION`. A package
+sets `extra.lims.api` to 1 and may require a positive integer minimum in
+`apiRevision`. Omission preserves legacy v1 packages. The host rejects an
+unsupported major, a higher minimum, a malformed revision or any unknown
+field directly under `extra.lims` before loading handlers. Keep unrelated
+Composer metadata outside that object. Additive features increase the revision.
+Breaking changes require a new API major.
+
+Use revision-aware installation tooling before distributing a package that
+requires revision 1. Earlier hosts may ignore unknown fields. Upgrade the host
+first and keep its release identity for reproducibility.
 
 ## Configurable permissions
 
@@ -126,6 +141,16 @@ deployed provider or a failed lookup blocks managed actions. The procedure
 continues to apply when the editor is disabled. Installing the editor alone
 does not change the sign-in flow. Administration that requires an actor
 session still needs a sign-in which supplies one.
+
+The installer records a boolean per package under `permissionProviders` in
+the same deployment file as the version map. With the policy procedure absent,
+a missing ordinary package recorded as false does not block unrelated actions.
+A missing provider or an unreadable package without a recorded role keeps
+managed actions closed. Reinstall legacy records to populate their roles.
+If a database-backed actor's effective level changes between the identity
+and policy lookups, start a new request before evaluating permissions again.
+An invalid investigator selection blocks delegated actions only. Actor-only
+actions keep the signed-in identity, and form tokens remain selection-bound.
 
 ## Styling and scripts
 
@@ -404,9 +429,8 @@ Deployment); without it no key verifies and every plugin stays unavailable.
 
 Trusted public keys are in `license_keys.php` (vendor keys only). For
 development, the server environment variable `LIMS_PLUGIN_TEST_PUBLIC_KEY`
-adds one more key; production hosts must not set it. The issuer and the test
-key pair live in the stack repository (`scripts/plugin-license/`,
-`tests/fixtures/plugin-license/`), never under a web root.
+adds one more key; production hosts must not set it. The distributor owns the issuer.
+The stack retains its test key pair outside the web root.
 
 ### Plugin sets and optional destinations
 
@@ -421,3 +445,47 @@ InstanceState::recordSet compares the expected deployment with the current
 mapping under the instance lock and publishes all version changes together.
 It preserves unrelated versions, existing packages’ enabled flags, licenses and plugin data.
 Release recipes and database migrations belong to the package distributor.
+
+### Destination readiness
+
+A GET handler may define exactly this public static method.
+
+```php
+public static function ready( \mysqli $db, string $state, array $needs ): bool
+```
+
+`destinationReady` checks installation, enablement, licensing and the actor's
+route permission before loading the destination autoloader. The arguments are
+the instance connection, the destination's data directory and a caller-supplied
+array of workflow requirements. The directory may be absent. Check every
+required condition. Return true only when the destination can meet the request.
+A missing method returns false. A bad signature or exception returns false
+and generates a generic log entry. Never print output, change state or perform
+the operation during a check. Recheck permissions and prerequisites at execution.
+
+Use the destination package's own PSR-4 classes and public host contracts.
+The caller and destination share a PHP process. Never reach into a sibling
+package or rely on which Composer loader runs first. Shared libraries must
+have compatible versions or package-specific namespaces. Test combinations
+in one process as well as loading each package independently.
+
+### Workers and heartbeats
+
+Worker entry points load `bootstrap.php` from the deployed host library.
+Pass the absolute library path through `LIMS_PLUGIN_API_DIR` or the worker's
+`--host-lib` option. Use the same package and state roots as the web host.
+The supported worker surface in `USLIMS\Plugin\Host` is
+`Registry::forInstance($database, $config)`, `Registry::available($id)` and
+the returned `PluginStatus::$version` and `$manifest->dir`. Obtain a fresh
+registry before taking work. If the package is unavailable or its deployed
+directory differs from the running package, leave pending work queued.
+
+Write a heartbeat atomically to
+`<state root>/<database>/data/<id>/worker-<name>.json`. Use a lowercase
+worker name accepted by `Manifest::isActionName`. Include an integer Unix
+timestamp in seconds and the exact installed package version string, e.g.
+`{"time":1790000000,"version":"1.2.3"}`. No credentials or run data belong
+in a heartbeat. `workerReady` requires an available package, the same version,
+and an age of 0 through 300 seconds inclusive. A missing, invalid, future or
+stale observation returns false. This measures recent activity only. A long
+job may outlast that window. Diagnostic snapshots have their own timestamps.

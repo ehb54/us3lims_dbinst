@@ -12,6 +12,8 @@ final class PluginStatus
   public $manifest;
   /** @var bool */
   public $installed = false;
+  /** @var bool|null Role captured by the installer, even if files later disappear. */
+  public $recordedProvider;
   /** @var bool */
   public $enabled = false;
   /** @var bool */
@@ -126,10 +128,11 @@ final class Registry
     $license = $this->licenseState();
     $this->plugins = array();
 
-    foreach ( $this->state->deployment() as $id => $version )
+    foreach ( $this->state->deployment( $providers ) as $id => $version )
     {
       $p = new PluginStatus();
       $p->id = $id;
+      $p->recordedProvider = $providers[$id] ?? null;
       $p->version = $version;
       $p->enabled = in_array( $id, $enabled, true );
       $p->entitled = $license['status'] === License::VALID && $license['license']->covers( $id );

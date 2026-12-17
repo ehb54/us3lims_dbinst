@@ -146,7 +146,7 @@ final class Dispatcher
     $actor = (int) $session['loginID'];
     $selected = self::selectedId( $session );
     $delegates = in_array( $action, $plugin->manifest->delegation, true );
-    if ( $plugin->manifest->delegation && !$selected )
+    if ( $delegates && !$selected )
       return new Route( 403, 'invalid investigator selection' );
     if ( $delegates && $selected !== $actor && (int) $session['userlevel'] < 3 )
       return new Route( 403, 'investigator selection requires level 3' );

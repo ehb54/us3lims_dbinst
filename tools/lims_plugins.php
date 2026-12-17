@@ -63,7 +63,7 @@ try
     if ( !Manifest::isPluginId( $id ) )
       throw new ManifestException( "invalid plugin ID $id" );
     $manifest = Manifest::load( $registry->packageDir( $id, $version ), $id, $version );
-    $state->recordDeployment( $id, $version );
+    $state->recordDeployment( $id, $version, $manifest->permissionProvider );
     echo "Recorded $id $version from {$manifest->dir} for {$options['instance']}.\n";
   }
   else if ( $command === 'remove' && count( $args ) === 2 )
