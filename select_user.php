@@ -16,8 +16,6 @@ if ( ($_SESSION['userlevel'] < 3) )    // super, admin and super admin only
 include 'config.php';
 include 'db.php';
 include 'lib/selectboxes.php';
-// ini_set('display_errors', 'On');
-
 
 // Start displaying page
 $page_title = "Select Another User";
@@ -151,19 +149,6 @@ function restore_info($link)
    $stmt->free_result();
    $stmt->close();
   }
-
-  /* This code was replace by the prepared statement above
-  $result = mysqli_query($link, $query)
-            or die( "Query failed : $query<br />\n" . mysqli_error($link) );
-  $row    = mysqli_fetch_assoc($result);
-
-  // Register the variables:
-
-  foreach( $row AS $key => $val )
-  {
-     $$key = stripslashes( (string) $val );
-  }
-  */
 
   // The loginID, email and userlevel don't change, even if working
   // on behalf of another
