@@ -26,8 +26,7 @@ $userid = $_GET['id'];
 settype( $userid, 'int' );       // Removes any remaining characters in URL
 $code   = $_GET['code'];
 
-// Serialize repeated clicks on the same link. Only the first transition
-// activates the account and records an event.
+// Lock the account so repeated clicks produce only one activation event.
 $activated = false;
 $saved = save_with_account_audit( $link, function () use ( $link, $userid, $code, &$activated )
 {
