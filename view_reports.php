@@ -7,6 +7,12 @@
  */
 include_once 'checkinstance.php';
 
+if ( ! isset( $_SESSION['id'] ) )
+{
+  header('Location: index.php');
+  exit();
+}
+
 $myID = $_SESSION['id'];
 
 include 'config.php';
@@ -18,13 +24,13 @@ ini_set('display_errors', 'On');
 
 // Start displaying page
 $page_title = "View Reports";
-$css = 'css/reports.css';
+$css = 'css/reports.css?v=5855cc374ffa';
 $js  = 'js/reports.js';
 include 'header.php';
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='selector-page'>
 
   <h1 class="title">View Reports</h1>
   <!-- Place page content here -->
@@ -48,10 +54,7 @@ if ( isset( $_POST['change_cell'] ) )
     <div id='combos'>$combo_info</div>
   </div>
 
-  <script>
-    $('#people_select').change( change_person );
-    $('#run_select')   .change( change_run_select );
-  </script>
+  <script src='js/reports_install_change_handlers.js' type='text/javascript'></script>
 HTML;
 }
 
@@ -108,10 +111,7 @@ else
     <div id='combos'>$combo_info</div>
   </div>
 
-  <script>
-    $('#people_select').change( change_person );
-    $('#run_select')   .change( change_run_select );
-  </script>
+  <script src='js/reports_install_change_handlers.js' type='text/javascript'></script>
 HTML;
 }
 
@@ -120,7 +120,7 @@ echo $text;
 </div>
 
 <?php
-include 'footer.php';
+include $common_dir . 'footer.php';
 exit();
 
 ?>

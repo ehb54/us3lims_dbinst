@@ -114,13 +114,13 @@ if ( isset( $_POST['next'] ) )
 
 // Start displaying page
 $page_title = "Queue Setup (part 1)";
-$css = 'css/queue_setup.css';
+$css = 'css/queue_setup.css?v=524ac2f03a99';
 include 'header.php';
 include 'lib/motd.php';
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='workflow-page'>
 
   <a name='title'></a>
   <h1 class="title">Queue Setup (part 1)</h1>
@@ -138,13 +138,13 @@ $experiment_text = get_experiment_text($link);
 //$time5=microtime(true) - $time0;
 $cell_text       = get_cell_text($link);
 //$time6=microtime(true) - $time0;
-$submit_text     = "<p style='padding-bottom:3em;'></p>\n";  // a spacer
+$submit_text     = "<p class='pb-3em'></p>\n";  // a spacer
 if ( $experimentID != 0 )
 {
   $submit_text = <<<HTML
-  <p><input type='button' value='Select Different Experiment'
-            onclick='window.location="{$_SERVER['PHP_SELF']}?reset=true";' />
-     <input type='submit' name='next' value='Add to Queue'/>
+  <p class='action-group'><input type='button' value='Select Different Experiment'
+             class='onclick-window-location-arg' data-arg="{$_SERVER['PHP_SELF']}?reset=true" >
+     <input type='submit' class='action-primary' name='next' value='Add to Queue'/>
   </p>
 
 HTML;
@@ -171,18 +171,9 @@ echo <<<HTML
       $experiment_text
       $cell_text
 
-<button  type="button" onclick="SelectAllCells()">Select all cells</button>
+<button  type="button" class='onclick-selectAllCells'>Select all cells</button>
 
-        <script>
-            function SelectAllCells(){
-                options = document.getElementById("cells");
-                options[0].selected = false;
-                for (i=1; i < options.length; i++)
-                {
-                    options[i].selected = true;
-                }
-            }
-        </script>
+        <script src='js/queue_setup_1_selectallcells.js' type='text/javascript'></script>
 
     </fieldset>
 
@@ -199,7 +190,7 @@ motd_submit();
 </div>
 
 <?php
-include 'footer.php';
+include $common_dir . 'footer.php';
 if ( $is_cli ) {
   echo __FILE__ . " exiting 4\n";
 }
@@ -223,16 +214,16 @@ function get_email_text($link)
   $copy_owner = '';
   if ( $_SESSION['loginID'] != $_SESSION['id'] )
   {
-    $copy_owner = "Add e-mail address of data owner?" .
-                  "<input type='checkbox' name='add_owner'$checked style='width:5em;'/>";
+    $copy_owner = "<label class='field-pair'>Add e-mail address of data owner?" .
+                  "<input type='checkbox' name='add_owner'$checked/></label>";
   }
 
   $text = <<<HTML
         <p>Please enter the following information so
-        we can track your queue.<p>
+        we can track your queue.</p>
 
-        <p>Enter the email address you would like notifications sent to:</p>
-        <p>$msg1a<input type="text" name="submitter_email"
+        <label class="field-label" for="submitter_email">Enter the email address you would like notifications sent to:</label>
+        <p>$msg1a<input type="text" id="submitter_email" name="submitter_email"
                   value="$submitter_email"/><br />
            $copy_owner
         </p>
@@ -259,7 +250,7 @@ function get_experiment_text($link)
             or die("Query failed : $query<br />\n" . mysqli_error($link));
 
   $experiment_list = "<select id='expIDs' name='expIDs[]' multiple='multiple' size='15' " .
-                     "  onchange='this.form.submit();'>\n" .
+                     "  class='onchange-form-submit identifier-select' >\n" .
                      "  <option value='null'>run ID not selected...</option>\n";
 
   while ( list( $expID, $udate, $runID, $label ) = mysqli_fetch_array( $result ) )
@@ -284,7 +275,7 @@ function get_experiment_text($link)
   }
 
   $text = <<<HTML
-      <p>Select the UltraScan experiments (run IDs) you would like to add to the Analysis Queue.</p>
+      <label class="field-label" for="expIDs">Select the UltraScan experiments (run IDs) you would like to add to the Analysis Queue.</label>
       <p>$msg2a $experiment_list</p>
       $msg2
 
@@ -300,7 +291,7 @@ function get_cell_text($link)
 
   if ( $experimentID == 0 )
   {
-    $rawData_list = "<select name='cells[]' multiple='multiple' size='4'>\n" .
+    $rawData_list = "<select id='cells' name='cells[]' multiple='multiple' size='4'>\n" .
                        "  <option value='null'>Select runID first...</option>\n";
     $rawData_list .= "</select>\n";
   }
@@ -386,7 +377,7 @@ function get_cell_text($link)
   }
 
   $text = <<<HTML
-      <p>Select the cells you wish to process.<br />
+      <p><label for="cells">Select the cells you wish to process.</label><br />
       <em>You can select multiple cells at once.</em></p>
 
       <p>$msg3a $rawData_list</p>
