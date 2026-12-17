@@ -85,7 +85,7 @@ define( 'AUDIT_ACTIONS_GROUPED', [
 // Keys are JSON field keys; values are canonical UI labels.
 define( 'AUDIT_FIELD_WHITELIST_GROUPED', [
   'Account access' => [
-    'activated'       => 'Account activation',
+    'activated'       => 'Registration',
     'account_enabled' => 'Account status',
   ],
   'Authorization' => [
