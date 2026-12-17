@@ -23,7 +23,7 @@ function lims_plugins_usage(): string
        . "  status                 instance ID, license state and recorded plugins\n"
        . "  instance-id            print the instance ID, creating it on first use\n"
        . "  install ID VERSION     record a staged package after validating its manifest\n"
-       . "  remove ID              remove the record; the package files are left in place\n";
+       . "  remove ID              disable and unregister the plugin, keeping its files and data\n";
 }
 
 $options = array();

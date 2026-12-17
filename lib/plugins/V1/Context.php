@@ -12,6 +12,26 @@ interface Context
   /** The signed-in person's actual loginID; never a delegated investigator. */
   public function loginId(): int;
 
+  /** Data subject for this plugin. Actor-only packages always work as loginId(). */
+  public function investigatorId(): int;
+  public function isDelegated(): bool;
+
+  /** @return array{personID:int,fname:string,lname:string,userlevel:int} Current actor, including effective level. */
+  public function currentUser(): array;
+  /** @return array{personID:int,fname:string,lname:string} No authority is inherited from the subject. */
+  public function investigator(): array;
+  public function userLevel(): int;
+
+  /** Whether the instance sign-in supplied a database actor session. */
+  public function hasActorSession(): bool;
+  /** Call a fixed token-first procedure. Pass only the remaining positional arguments. */
+  public function callAsActor( string $procedure, array $args = array() ): array;
+
+  /** Available GET destination, its technical prerequisites, and a version-matched worker heartbeat. */
+  public function destinationUrl( string $id, string $action, array $params = array() ): ?string;
+  public function destinationReady( string $id, string $action, array $needs = array() ): bool;
+  public function workerReady( string $id, string $worker ): bool;
+
   /** The instance's existing database connection. */
   public function db(): \mysqli;
 
@@ -24,7 +44,7 @@ interface Context
    */
   public function renderPage( string $title, string $contentHtml ): void;
 
-  /** A hidden field with the session's CSRF token, for every form that posts to a POST action. */
+  /** The host's hidden form fields, including CSRF and any investigator binding, for every form that posts to a POST action. */
   public function csrfField(): string;
 
   /** A hidden field with a new operation ID, so a repeated submission can return the first result. */

@@ -8,6 +8,7 @@ namespace USLIMS\Plugin\Host;
  *   <state root>/<instance>/instance-id      stable random instance ID
  *   <state root>/<instance>/deployment.json  installed plugin versions (deployment only)
  *   <state root>/<instance>/enabled.json     plugins the administrator enabled
+ *   <state root>/<instance>/health-<id>.json  latest administrator diagnostic report
  *   <state root>/<instance>/license.key      the current license key
  *
  * Every write goes to a temporary file in the same directory and is renamed
@@ -103,6 +104,9 @@ final class InstanceState
     $this->locked( function () use ( $id, $version ) {
       // The validated content read under the lock is what gets updated.
       $plugins = $this->readJson( 'deployment.json', 'plugins', true );
+      // Disable first so an interrupted removal can only leave a disabled package.
+      if ( $version === null || !isset( $plugins[$id] ) )
+        $this->clearEnabled( array( $id ) );
       if ( $version === null )
         unset( $plugins[ $id ] );
       else
@@ -112,21 +116,72 @@ final class InstanceState
     } );
   }
 
+  /** Publish one validated group of packages without losing concurrent installs. */
+  public function recordSet( array $expected, array $updates ): void
+  {
+    $this->locked( function () use ( $expected, $updates ) {
+      $current = $this->readJson( 'deployment.json', 'plugins', true );
+      ksort( $current );
+      if ( $expected !== $current )
+        throw new \RuntimeException( 'Deployment changed during staging. Check the set again.' );
+      foreach ( $updates as $id => $version )
+      {
+        if ( !Manifest::isPluginId( $id ) || !is_string( $version ) ||
+             !preg_match( '/^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/D', $version ) || strpos( $version, '..' ) !== false )
+          throw new \InvalidArgumentException( 'Invalid package in set' );
+        $current[$id] = $version;
+      }
+      $this->clearEnabled( array_keys( array_diff_key( $updates, $expected ) ) );
+      ksort( $current );
+      $this->writeJson( 'deployment.json', array( 'plugins' => (object) $current ) );
+    } );
+  }
+
   /** @return string[] */
   public function enabledIds(): array
   {
     return $this->readJson( 'enabled.json', 'enabled', false );
   }
 
+  /** Called under the deployment lock, including for stale flags from older removals. */
+  private function clearEnabled( array $ids ): void
+  {
+    if ( !$ids )
+      return;
+    $enabled = $this->readJson( 'enabled.json', 'enabled', true );
+    $remaining = array_diff( $enabled, $ids );
+    if ( $remaining !== $enabled )
+      $this->writeJson( 'enabled.json', array( 'enabled' => array_values( $remaining ) ) );
+  }
+
   public function setEnabled( string $id, bool $enabled ): void
   {
     $this->locked( function () use ( $id, $enabled ) {
+      if ( !isset( $this->readJson( 'deployment.json', 'plugins', true )[$id] ) )
+        throw new \RuntimeException( 'that plugin is not installed' );
       $ids = array_diff( $this->readJson( 'enabled.json', 'enabled', true ), array( $id ) );
       if ( $enabled )
         $ids[] = $id;
       sort( $ids );
       $this->writeJson( 'enabled.json', array( 'enabled' => array_values( $ids ) ) );
     } );
+  }
+
+  /** Last diagnostic snapshot. Reading the dashboard never creates plugin data directories. */
+  public function healthSnapshot( string $id ): ?array
+  {
+    if ( !Manifest::isPluginId( $id ) )
+      return null;
+    $text = $this->read( "health-$id.json" );
+    $data = is_string( $text ) ? json_decode( $text, true, 8 ) : null;
+    return is_array( $data ) ? $data : null;
+  }
+
+  public function saveHealthSnapshot( string $id, array $snapshot ): void
+  {
+    if ( !Manifest::isPluginId( $id ) )
+      throw new \InvalidArgumentException( 'invalid plugin ID' );
+    $this->writeJson( "health-$id.json", $snapshot );
   }
 
   public function licenseToken(): ?string
@@ -216,6 +271,7 @@ final class InstanceState
       throw new \RuntimeException( "cannot lock {$this->dir}" );
     try
     {
+      clearstatcache();
       $update();
     }
     finally

@@ -4,7 +4,7 @@ namespace USLIMS\Plugin\V1;
 /**
  * Plugin API v1 handler for an action the manifest declares as POST. Core calls
  * it only after the session, availability and action checks, and after the
- * form's CSRF token and a same-site origin have checked out.
+ * form's CSRF token and any supplied origin metadata have checked out.
  */
 interface PostAction
 {

@@ -10,11 +10,19 @@
  */
 include_once 'checkinstance.php';
 include 'config.php';
+require_once __DIR__ . '/lib/plugins/Host/HostConfig.php';
+if ( !\USLIMS\Plugin\Host\HostConfig::isProvisioned( (string) $dbname, $GLOBALS ) )
+{
+  http_response_code( 404 );
+  exit();
+}
+
 require_once __DIR__ . '/lib/plugins/bootstrap.php';
 require_once __DIR__ . '/lib/identity.php';
 
 use USLIMS\Plugin\Host\Dispatcher;
 use USLIMS\Plugin\Host\RequestContext;
+use USLIMS\Plugin\Host\IdentityRefused;
 
 /** Error page in the LIMS layout; reasons go to the log only. */
 function plugin_error_page( int $status, string $reason, string $plugin, string $allow = 'GET' )
@@ -91,9 +99,9 @@ else
 {
   include 'db.php';
   $context = null;
+  $buffers = ob_get_level();
   try
   {
-    $handler = Dispatcher::handler( $route );
     $login_id  = (int) $_SESSION['loginID'];
     $plugin_id = $route->plugin->id;
     $confirmer = function ( $password ) use ( $link, $login_id, $plugin_id ) {
@@ -106,15 +114,41 @@ else
     $state_dir = function () use ( $state, $plugin_id ) {
       return $state->pluginDir( $plugin_id );
     };
+    $actorToken = $_SESSION['actor_token'] ?? null;
+    if ( ( $actorToken !== null || isset( $_SESSION['stored_userlevel'] ) ) &&
+         ( !is_string( $actorToken ) || $actorToken === '' ) )
+      throw new IdentityRefused( 'Missing account session' );
     $context = new RequestContext( $plugin_id, (string) $registry->state()->instanceId(),
-                                   $login_id, $link, Dispatcher::sessionToken( $_SESSION ),
-                                   $route->operationId, $confirmer, $state_dir );
+                                   $login_id, $link, Dispatcher::formToken( $_SESSION, $route->plugin->manifest ),
+                                   $route->operationId, $confirmer, $state_dir, $registry,
+                                   $route->investigatorId, $actorToken );
     // Release the session lock before plugin work; session writes after this are discarded.
     session_write_close();
+    if ( $context->isDelegated() )
+    {
+      if ( $context->userLevel() < 3 )
+        throw new IdentityRefused( 'Investigator selection no longer allowed' );
+      $context->investigator();
+    }
+    $handler = Dispatcher::handler( $route );
+    // Even a small php.ini output_buffering setting copies a single large echo.
+    // Leave custom handlers (e.g. compression) and any existing output alone.
+    $buffer = ob_get_status();
+    if ( $buffer && $buffer['name'] === 'default output handler' && $buffer['buffer_used'] === 0
+         && ( $buffer['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE ) )
+      ob_end_clean();
+
+    // GET downloads go straight to the client. Keep small incidental POST output
+    // discardable for a redirect, but let streamed writes through in chunks.
     $buffers = ob_get_level();
-    ob_start();
+    if ( $route->method === 'POST' )
+      ob_start( null, 8192 );
+    if ( $route->method === 'POST' && $context->isDelegated() )
+      error_log( 'plugin.php: ' . json_encode( array( 'event' => 'delegated_request', 'time' => gmdate( 'c' ),
+        'instance' => $dbname, 'plugin' => $plugin_id, 'action' => $route->action, 'loginID' => $login_id,
+        'investigatorID' => $context->investigatorId(), 'operationID' => $route->operationId ) ) );
     Dispatcher::run( $handler, $route, $context );
-    // A redirect replaces anything the handler echoed.
+    // A redirect can replace only output that has not been sent.
     if ( $context->redirectUrl() !== null && headers_sent() )
       error_log( "plugin.php: {$route->plugin->id} redirect dropped: output already sent" );
     else if ( $context->redirectUrl() !== null )
@@ -125,11 +159,12 @@ else
       header( 'Location: ' . $context->redirectUrl(), true, 303 );
       exit();
     }
-    ob_end_flush();
+    if ( ob_get_level() > $buffers )
+      ob_end_flush();
   }
   catch ( Throwable $e )
   {
-    while ( ob_get_level() > 0 )
+    while ( ob_get_level() > $buffers )
       ob_end_clean();
     $context = null;
     if ( headers_sent() )
@@ -138,7 +173,7 @@ else
       exit();
     }
     header_remove();
-    plugin_error_page( 500, get_class( $e ) . ': ' . $e->getMessage(), $route->plugin->id );
+    plugin_error_page( $e instanceof IdentityRefused ? 403 : 500, get_class( $e ), $route->plugin->id );
   }
 
   if ( $context !== null && $context->page() !== null )
@@ -152,7 +187,21 @@ else
     $plugin_scripts = Dispatcher::scriptUrls( $route->plugin );
     if ( count( $plugin_scripts ) > 0 )
       $js = implode( ',', $plugin_scripts );
-    $plugin_page_html = "<div id='content'>\n" . $page['html'] . "\n</div>\n";
+    $identityNotice = '';
+    if ( $context->isDelegated() )
+    {
+      $subject = $context->investigator();
+      $actor = $context->currentUser();
+      $display = function ( $person ) {
+        return htmlspecialchars( trim( $person['fname'] . ' ' . $person['lname'] ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' )
+             . ' (#' . $person['personID'] . ')';
+      };
+      $identityNotice = "<p class='message'><strong>Investigator: " . $display( $subject )
+                      . ' · Signed in as: ' . $display( $actor ) . '</strong></p>';
+    }
+    else if ( (int) ( $_SESSION['id'] ?? $login_id ) !== $login_id )
+      $identityNotice = "<p class='message'>This action uses your signed-in account, not the selected investigator.</p>";
+    $plugin_page_html = "<div id='content'>\n" . $identityNotice . $page['html'] . "\n</div>\n";
   }
 }
 

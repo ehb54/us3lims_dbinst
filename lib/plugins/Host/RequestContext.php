@@ -10,8 +10,8 @@ final class RequestContext implements Context
   private $pluginId;
   /** @var string */
   private $instanceId;
-  /** @var int */
-  private $loginId;
+  /** @var RequestIdentity */
+  private $identity;
   /** @var \mysqli */
   private $db;
   /** @var array{title:string,html:string}|null */
@@ -27,15 +27,20 @@ final class RequestContext implements Context
   /** @var callable|null fn(): string */
   private $stateDir;
 
+  /** @var Registry|null */
+  private $registry;
+
   public function __construct( string $pluginId, string $instanceId, int $loginId, \mysqli $db,
                                string $csrfToken = '', ?string $operationId = null, ?callable $confirmer = null,
-                               ?callable $stateDir = null )
+                               ?callable $stateDir = null, ?Registry $registry = null,
+                               ?int $investigatorId = null, ?string $actorToken = null )
   {
+    $this->registry    = $registry;
     $this->confirmer   = $confirmer;
     $this->stateDir    = $stateDir;
     $this->pluginId    = $pluginId;
     $this->instanceId  = $instanceId;
-    $this->loginId     = $loginId;
+    $this->identity    = new RequestIdentity( $db, $loginId, $investigatorId ?? $loginId, $actorToken );
     $this->db          = $db;
     $this->csrfToken   = $csrfToken;
     $this->operationId = $operationId;
@@ -48,7 +53,18 @@ final class RequestContext implements Context
 
   public function loginId(): int
   {
-    return $this->loginId;
+    return $this->identity->loginId();
+  }
+
+  public function investigatorId(): int { return $this->identity->investigatorId(); }
+  public function isDelegated(): bool { return $this->investigatorId() !== $this->loginId(); }
+  public function currentUser(): array { return $this->identity->currentUser(); }
+  public function investigator(): array { return $this->identity->investigator(); }
+  public function userLevel(): int { return $this->currentUser()['userlevel']; }
+  public function hasActorSession(): bool { return $this->identity->hasActorSession(); }
+  public function callAsActor( string $procedure, array $args = array() ): array
+  {
+    return $this->identity->callAsActor( $procedure, $args );
   }
 
   public function db(): \mysqli
@@ -59,6 +75,47 @@ final class RequestContext implements Context
   public function actionUrl( string $action, array $params = array() ): string
   {
     return 'plugin.php?' . http_build_query( array( 'plugin' => $this->pluginId, 'action' => $action ) + $params, '', '&' );
+  }
+
+  /** A link is never an authorization grant. */
+  public function destinationUrl( string $id, string $action, array $params = array() ): ?string
+  {
+    $plugin = $this->registry ? $this->registry->available( $id ) : null;
+    if ( !$plugin || ( $plugin->manifest->methods[$action] ?? null ) !== 'GET' )
+      return null;
+    return 'plugin.php?' . http_build_query( array( 'plugin' => $id, 'action' => $action ) + $params, '', '&' );
+  }
+
+  /** The GET action owns its technical check. Never load an unavailable package. */
+  public function destinationReady( string $id, string $action, array $needs = array() ): bool
+  {
+    if ( $this->destinationUrl( $id, $action ) === null )
+      return false;
+    try
+    {
+      $plugin = $this->registry->available( $id );
+      require_once $plugin->manifest->dir . '/vendor/autoload.php';
+      $class = $plugin->manifest->actions[$action];
+      return is_callable( array( $class, 'ready' ) ) &&
+          $class::ready( $this->db, $this->registry->state()->dir() . '/data/' . $id, $needs ) === true;
+    }
+    catch ( \Throwable $e )
+    {
+      error_log( "lims plugins: readiness failed for $id/$action" );
+      return false;
+    }
+  }
+
+  /** Only a recent successful check from this installed version counts. */
+  public function workerReady( string $id, string $worker ): bool
+  {
+    $plugin = $this->registry ? $this->registry->available( $id ) : null;
+    if ( !$plugin || !Manifest::isActionName( $worker ) )
+      return false;
+    $file = $this->registry->state()->dir() . "/data/$id/worker-$worker.json";
+    $status = json_decode( (string) @file_get_contents( $file ), true );
+    $age = time() - (int) ( $status['time'] ?? 0 );
+    return $age >= 0 && $age <= 300 && ( $status['version'] ?? null ) === $plugin->version;
   }
 
   public function renderPage( string $title, string $contentHtml ): void

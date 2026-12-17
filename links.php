@@ -21,10 +21,16 @@ $change_my_info_if_not_PAM =
 
 $plugin_links = array();
 $custom_sections = '';
+$plugins_provisioned = false;
 if ( $userlevel > 0 && isset( $dbname ) )
 {
-  require_once __DIR__ . '/lib/plugins/bootstrap.php';
-  list( $plugin_links, $custom_sections ) = lims_plugin_sidebar( $org_site, (string) $dbname );
+  require_once __DIR__ . '/lib/plugins/Host/HostConfig.php';
+  $plugins_provisioned = \USLIMS\Plugin\Host\HostConfig::isProvisioned( (string) $dbname, $GLOBALS );
+  if ( $plugins_provisioned )
+  {
+    require_once __DIR__ . '/lib/plugins/bootstrap.php';
+    list( $plugin_links, $custom_sections ) = lims_plugin_sidebar( $org_site, (string) $dbname );
+  }
 }
 
 $projects_menu = '';
@@ -63,8 +69,8 @@ if ( $userlevel >= 4 )
                  . ( $dispatch_open > 0 ? " <span class='text-red'>($dispatch_open open)</span>" : '' ) . "</a>\n";
 }
 
-$plugin_settings_link = $userlevel >= 4
-  ? "  <a href='https://$org_site/plugin_settings.php'>Plugins and License</a>\n" : '';
+$plugin_settings_link = $plugins_provisioned && $userlevel >= 4
+  ? "  <a href='https://$org_site/plugin_settings.php'>Plugin Management</a>\n" : '';
 
 $monitor_menu = <<<HTML
   <h4>Status Monitor</h4>

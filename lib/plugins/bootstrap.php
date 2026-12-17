@@ -4,6 +4,8 @@
  * side that reads manifests, licenses and per-instance state.
  */
 require_once __DIR__ . '/V1/Context.php';
+require_once __DIR__ . '/V1/DiagnosticContext.php';
+require_once __DIR__ . '/V1/HealthProvider.php';
 require_once __DIR__ . '/V1/Action.php';
 require_once __DIR__ . '/V1/PostAction.php';
 require_once __DIR__ . '/Host/Base64Url.php';
@@ -13,7 +15,9 @@ require_once __DIR__ . '/Host/LicenseVerifier.php';
 require_once __DIR__ . '/Host/InstanceState.php';
 require_once __DIR__ . '/Host/Manifest.php';
 require_once __DIR__ . '/Host/Registry.php';
+require_once __DIR__ . '/Host/Diagnostics.php';
 require_once __DIR__ . '/Host/Dispatcher.php';
+require_once __DIR__ . '/Host/RequestIdentity.php';
 require_once __DIR__ . '/Host/RequestContext.php';
 
 /**
@@ -67,10 +71,4 @@ function lims_plugin_sidebar( string $org_site, string $dbname ): array
     return array( array(), '' );
   }
   return array( $links, $custom );
-}
-
-function lims_plugin_menu_html( string $section, string $org_site, string $dbname ): string
-{
-  list( $links ) = lims_plugin_sidebar( $org_site, $dbname );
-  return $links[$section] ?? '';
 }

@@ -21,12 +21,20 @@ final class Manifest
   public $id;
   /** @var string */
   public $version;
+  /** @var string[] Actions that use the LIMS investigator selection. */
+  public $delegation = array();
   /** @var array{section:string,sectionLabel?:string,label:string,action:string}|null */
   public $menu;
+  /** @var array[] every landing link, the first being $menu */
+  public $menus = array();
   /** @var array<string,string> action name => handler class */
   public $actions;
   /** @var array<string,string> action name => GET or POST */
   public $methods;
+  /** @var string|null optional HealthProvider class */
+  public $health;
+  /** @var string|null declared GET action for administrator settings */
+  public $settings;
   /** @var string[] stylesheets (package-relative paths) core serves and links on the plugin's pages */
   public $stylesheets = array();
   /** @var string[] scripts (package-relative paths) core serves and loads on the plugin's pages */
@@ -47,6 +55,11 @@ final class Manifest
   public static function isScriptPath( string $path ): bool
   {
     return (bool) preg_match( '#^[a-z0-9_-]+(/[a-z0-9_-]+)*(\.[a-z0-9_-]+)*\.js$#D', $path );
+  }
+
+  private static function validClass( $class ): bool
+  {
+    return is_string( $class ) && preg_match( '/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/D', $class );
   }
 
   public static function isActionName( string $name ): bool
@@ -109,14 +122,42 @@ final class Manifest
         if ( $method !== 'GET' && $method !== 'POST' )
           throw new ManifestException( "action $name method must be GET or POST" );
       }
-      if ( !is_string( $class ) || !preg_match( '/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/D', $class ) )
+      if ( !self::validClass( $class ) )
         throw new ManifestException( "invalid handler class for action $name" );
       $m->actions[ $name ] = $class;
       $m->methods[ $name ] = $method;
     }
 
-    $menu = $lims['menu'] ?? null;
-    if ( $menu !== null )
+    $delegation = $lims['delegation'] ?? null;
+    if ( !is_array( $delegation ) || array_values( $delegation ) !== $delegation )
+      throw new ManifestException( 'declare delegation as a list of action names' );
+    foreach ( $delegation as $action )
+    {
+      if ( !is_string( $action ) || !isset( $m->actions[$action] ) || in_array( $action, $m->delegation, true ) )
+        throw new ManifestException( 'delegation must name distinct declared actions' );
+      $m->delegation[] = $action;
+    }
+
+    if ( array_key_exists( 'health', $lims ) )
+    {
+      if ( !self::validClass( $lims['health'] ) )
+        throw new ManifestException( 'invalid health provider class' );
+      $m->health = $lims['health'];
+    }
+    if ( array_key_exists( 'settings', $lims ) )
+    {
+      if ( !is_string( $lims['settings'] ) || ( $m->methods[$lims['settings']] ?? null ) !== 'GET' )
+        throw new ManifestException( 'settings must name a declared GET action' );
+      $m->settings = $lims['settings'];
+    }
+
+    // One landing link, or a list of them (the first is the plugin's main link)
+    $menus = $lims['menu'] ?? null;
+    if ( is_array( $menus ) && array_keys( $menus ) === range( 0, count( $menus ) - 1 ) && count( $menus ) > 0 )
+      $menus = array_values( $menus );
+    elseif ( $menus !== null )
+      $menus = array( $menus );
+    foreach ( $menus ?? array() as $menu )
     {
       if ( !is_array( $menu ) || !is_string( $menu['section'] ?? null )
            || !is_string( $menu['label'] ?? null ) || !is_string( $menu['action'] ?? null ) )
@@ -133,10 +174,12 @@ final class Manifest
         throw new ManifestException( "menu action {$menu['action']} is not declared" );
       if ( $m->methods[ $menu['action'] ] !== 'GET' )
         throw new ManifestException( "menu action {$menu['action']} must be a GET action" );
-      $m->menu = array( 'section' => $menu['section'], 'label' => $menu['label'], 'action' => $menu['action'] );
+      $entry = array( 'section' => $menu['section'], 'label' => $menu['label'], 'action' => $menu['action'] );
       if ( $custom )
-        $m->menu['sectionLabel'] = trim( $menu['sectionLabel'] );
+        $entry['sectionLabel'] = trim( $menu['sectionLabel'] );
+      $m->menus[] = $entry;
     }
+    $m->menu = $m->menus[0] ?? null;
 
     $stylesheets = $lims['stylesheets'] ?? array();
     if ( !is_array( $stylesheets ) )

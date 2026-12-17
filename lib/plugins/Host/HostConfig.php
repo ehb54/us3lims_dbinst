@@ -18,12 +18,38 @@ final class HostConfig
 
   public function __construct( string $instance, string $pluginRoot, string $stateRoot, array $publicKeys )
   {
-    if ( !preg_match( '/^[A-Za-z0-9_]{1,64}$/D', $instance ) )
+    if ( !self::validInstance( $instance ) )
       throw new \InvalidArgumentException( 'invalid instance name' );
     $this->instance   = $instance;
     $this->pluginRoot = rtrim( $pluginRoot, '/' );
     $this->stateRoot  = rtrim( $stateRoot, '/' );
     $this->publicKeys = array_values( $publicKeys );
+  }
+
+  private static function validInstance( string $instance ): bool
+  {
+    return (bool) preg_match( '/^[A-Za-z0-9_]{1,64}$/D', $instance );
+  }
+
+  private static function limsHome(): string
+  {
+    $pw = function_exists( 'posix_getpwnam' ) ? posix_getpwnam( 'us3' ) : false;
+    return ( $pw && !empty( $pw['dir'] ) ? $pw['dir'] : '/home/us3' ) . '/lims';
+  }
+
+  private static function stateRoot( array $config ): string
+  {
+    $root = $config['lims_plugin_state_root'] ?? null;
+    return is_string( $root ) ? rtrim( $root, '/' ) : self::limsHome() . '/etc/plugins';
+  }
+
+  // Only deployment provisions an instance. A shared root alone opts in no sites.
+  public static function isProvisioned( string $instance, array $config ): bool
+  {
+    if ( !self::validInstance( $instance ) )
+      return false;
+    $dir = self::stateRoot( $config ) . '/' . $instance;
+    return @is_file( $dir . '/deployment.json' ) || @is_file( $dir . '/instance-id' );
   }
 
   /**
@@ -33,15 +59,10 @@ final class HostConfig
    */
   public static function fromConfig( string $dbname, array $config = array() ): self
   {
-    $pw   = function_exists( 'posix_getpwnam' ) ? posix_getpwnam( 'us3' ) : false;
-    $home = ( $pw && !empty( $pw['dir'] ) ? $pw['dir'] : '/home/us3' ) . '/lims';
-
-    $root  = isset( $config['lims_plugin_root'] ) && is_string( $config['lims_plugin_root'] )
-           ? $config['lims_plugin_root'] : $home . '/plugins';
-    $state = isset( $config['lims_plugin_state_root'] ) && is_string( $config['lims_plugin_state_root'] )
-           ? $config['lims_plugin_state_root'] : $home . '/etc/plugins';
-
-    return new self( $dbname, $root, $state, self::trustedKeys() );
+    $root = $config['lims_plugin_root'] ?? null;
+    if ( !is_string( $root ) )
+      $root = self::limsHome() . '/plugins';
+    return new self( $dbname, $root, self::stateRoot( $config ), self::trustedKeys() );
   }
 
   /**

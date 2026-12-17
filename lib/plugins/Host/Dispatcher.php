@@ -16,6 +16,10 @@ final class Route
   public $plugin;
   /** @var string */
   public $handlerClass = '';
+  /** @var int Data subject for this action, derived only from the server session. */
+  public $investigatorId;
+  /** @var string */
+  public $action = '';
   /** @var array */
   public $query = array();
   /** @var string absolute path of a declared stylesheet or script to serve instead of running a handler */
@@ -42,7 +46,7 @@ final class Route
  * Request checks shared by every plugin action: GET or POST, a signed-in
  * session for this instance, the plugin and action through the installed
  * manifest, the action's declared method, and for POST the session's CSRF
- * token and a same-site origin. The browser names a plugin ID and an action;
+ * token and any supplied origin metadata. The browser names a plugin ID and an action;
  * the handler class always comes from the manifest.
  */
 final class Dispatcher
@@ -53,6 +57,36 @@ final class Dispatcher
   public function __construct( Registry $registry )
   {
     $this->registry = $registry;
+  }
+
+  private static function selectedId( array $session ): int
+  {
+    $value = array_key_exists( 'id', $session ) ? $session['id'] : $session['loginID'];
+    if ( !is_string( $value ) && !is_int( $value ) )
+      return 0;
+    return (int) filter_var( $value, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+  }
+
+  // A form can target a different action in the same package. Bind all forms of
+  // a delegation-aware package, including forms opened before the first switch.
+  private static function boundToken( array $session, string $plugin ): string
+  {
+    $key = $session['plugin_form_key'] ?? null;
+    $csrf = $session['csrf_token'] ?? null;
+    if ( !is_string( $key ) || $key === '' || !is_string( $csrf ) || $csrf === '' )
+      return '';
+    return hash_hmac( 'sha256', implode( '|', array( $session['instance'], $plugin,
+      $session['loginID'], self::selectedId( $session ), $csrf ) ), $key );
+  }
+
+  public static function formToken( array &$session, Manifest $manifest ): string
+  {
+    $token = self::sessionToken( $session );
+    if ( !$manifest->delegation )
+      return $token;
+    if ( empty( $session['plugin_form_key'] ) || !is_string( $session['plugin_form_key'] ) )
+      $session['plugin_form_key'] = bin2hex( random_bytes( 32 ) );
+    return self::boundToken( $session, $manifest->id );
   }
 
   /** The session rule the menu and direct requests share: signed in to this instance, user level 1 or more. */
@@ -109,8 +143,17 @@ final class Dispatcher
     $declared = $plugin->manifest->methods[ $action ] ?? 'GET';
     if ( $method !== $declared )
       return self::refuseMethod( $declared, "action $action accepts $declared only" );
+    $actor = (int) $session['loginID'];
+    $selected = self::selectedId( $session );
+    $delegates = in_array( $action, $plugin->manifest->delegation, true );
+    if ( $plugin->manifest->delegation && !$selected )
+      return new Route( 403, 'invalid investigator selection' );
+    if ( $delegates && $selected !== $actor && (int) $session['userlevel'] < 3 )
+      return new Route( 403, 'investigator selection requires level 3' );
     if ( $method === 'POST' )
     {
+      if ( $plugin->manifest->delegation )
+        $session['csrf_token'] = self::boundToken( $session, $id );
       $refusal = self::postRefusal( $session, $post, $server );
       if ( $refusal !== '' )
         return new Route( 403, $refusal );
@@ -119,6 +162,8 @@ final class Dispatcher
     $route = new Route( 200 );
     $route->plugin = $plugin;
     $route->method = $method;
+    $route->action = $action;
+    $route->investigatorId = $delegates ? $selected : $actor;
     $route->handlerClass = $plugin->manifest->actions[ $action ];
     $query = $get;
     unset( $query['plugin'], $query['action'] );
