@@ -1,0 +1,116 @@
+<?php
+namespace USLIMS\Plugin\Host;
+
+/** One actor, one request. The menu and direct actions use the same rules. */
+final class PermissionGate
+{
+  private $registry;
+  private $db;
+  private $identity;
+  private $level;
+  private $rules = array();
+  private $loaded = false;
+
+  public function __construct( Registry $registry, \mysqli $db, RequestIdentity $identity )
+  {
+    $this->registry = $registry;
+    $this->db = $db;
+    $this->identity = $identity;
+  }
+
+  public function allows( Manifest $manifest, string $action ): bool
+  {
+    if ( !isset( $manifest->actions[$action] ) )
+      return false;
+    if ( !$manifest->permissions )
+      return true;
+    if ( $manifest->delegationPermission && in_array( $action, $manifest->delegation, true ) &&
+         $this->identity->investigatorId() !== $this->identity->loginId() &&
+         !$this->can( $manifest->delegationPermission ) )
+      return false;
+    return isset( $manifest->actionPermissions[$action] ) && $this->can( $manifest->actionPermissions[$action] );
+  }
+
+  public function can( string $key ): bool
+  {
+    $catalog = $this->registry->permissionCatalog();
+    if ( !isset( $catalog[$key] ) || !$this->registry->available( $catalog[$key]['plugin'] ) )
+      return false;
+    if ( !$this->loaded )
+    {
+      $this->loaded = true;
+      try
+      {
+        $this->load();
+      }
+      catch ( \Throwable $e )
+      {
+        $this->level = null;
+        error_log( 'lims plugins: permission lookup failed' );
+      }
+    }
+    if ( !$this->level )
+      return false;
+    return $this->rules[$key] ?? in_array( $this->level, $catalog[$key]['levels'], true );
+  }
+
+  private function load(): void
+  {
+    $actor = $this->identity->currentUser();
+    if ( $actor['userlevel'] < 1 )
+      return;
+    // A site without a policy provider uses manifest defaults. Never treat a
+    // failed query or an unavailable deployed provider as an empty policy.
+    $id = (int) $actor['personID'];
+    try
+    {
+      $result = $this->db->query( "CALL lims_plugin_permissions($id)" );
+    }
+    catch ( \mysqli_sql_exception $e )
+    {
+      if ( $e->getCode() !== 1305 )
+        throw $e;
+      $result = false;
+    }
+    if ( !$result )
+    {
+      if ( $this->db->errno !== 1305 )
+        throw new \RuntimeException( 'Policy lookup unavailable' );
+      foreach ( $this->registry->plugins() as $plugin )
+        if ( $plugin->recordedProvider === true || ( $plugin->manifest
+             ? $plugin->manifest->permissionProvider : $plugin->recordedProvider !== false ) )
+          throw new \RuntimeException( 'Policy provider unavailable' );
+      $this->level = $actor['userlevel'];
+      return;
+    }
+    try
+    {
+      $head = $result->fetch_assoc();
+      if ( !$head || (int) $head['personID'] !== $id || !isset( $head['effective_level'] ) )
+        throw new \RuntimeException( 'Invalid policy response' );
+      // Both lookups use the same database authority. An entitlement may
+      // change between reads. Do not authorize a mixed actor snapshot.
+      if ( $this->identity->hasActorSession() && (int) $head['effective_level'] !== $actor['userlevel'] )
+        throw new \RuntimeException( 'Actor authority changed during request' );
+      $this->level = (int) $head['effective_level'];
+      while ( $row = $result->fetch_assoc() )
+      {
+        if ( !isset( $row['permission_key'], $row['allowed'] ) ||
+             !in_array( (string) $row['allowed'], array( '0', '1' ), true ) )
+          throw new \RuntimeException( 'Invalid permission' );
+        $this->rules[$row['permission_key']] = (bool) $row['allowed'];
+      }
+    }
+    finally
+    {
+      $result->free();
+      while ( $this->db->more_results() )
+      {
+        if ( !$this->db->next_result() )
+          throw new \RuntimeException( 'Incomplete policy response' );
+        if ( $extra = $this->db->store_result() )
+          $extra->free();
+      }
+    }
+  }
+}
