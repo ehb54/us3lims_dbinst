@@ -9,6 +9,7 @@ include_once 'checkinstance.php';
 
 include 'db.php';
 include 'lib/utility.php';
+require_once __DIR__ . '/lib/people_audit.php';
 // ini_set('display_errors', 'On');
 if ( !isset( $enable_PAM ) ) {
   $enable_PAM = false;
@@ -115,7 +116,8 @@ function do_update($link)
               $zip, $country, $phone, $email ];
     $args_type = 'ssssssssss';
     // See if password has changed
-    if ( $pw1 )
+    $pw = null;
+    if ( $pw1 !== '' )
     {
       $pw = md5($pw1);
       $query .= ", password = ? ";
@@ -126,11 +128,43 @@ function do_update($link)
     $query .= "WHERE personID = ? ";
     $args[] = $ID;
     $args_type .= 'i';
-    $stmt = mysqli_prepare($link, $query);
-    $stmt->bind_param($args_type, ...$args);
-    $stmt->execute()
-          or die("Query failed : $query<br />\n" . mysqli_error($link));
-    $stmt->close();
+    $saved = save_with_account_audit( $link, function () use ( $link, $ID, $pw, $query, $args_type, $args )
+    {
+      list( $before, $password_change ) = audit_profile_snapshot( $link, $ID, $pw );
+      $stmt = $link->prepare( $query );
+      if ( !$stmt || !$stmt->bind_param( $args_type, ...$args ) || !$stmt->execute() )
+        throw new RuntimeException( 'Profile update failed' );
+      $stmt->close();
+
+      list( $after ) = audit_profile_snapshot( $link, $ID );
+      $diff = audit_diff( $before, $after );
+      if ( $diff === null && !$password_change )
+        return;
+      if ( $password_change )
+      {
+        $diff = $diff ?? [ 'old' => null, 'new' => [] ];
+        $diff['new']['passwordChanged'] = true;
+      }
+
+      // During delegation the session display name belongs to the subject.
+      $actor = audit_actor_snapshot();
+      if ( $actor['personID'] !== null && $actor['personID'] !== (int) $ID )
+      {
+        list( $login ) = audit_profile_snapshot( $link, $actor['personID'] );
+        $actor['name'] = trim( $login['fname'] . ' ' . $login['lname'] );
+        $actor['email'] = $login['email'];
+      }
+      $name = trim( $before['fname'] . ' ' . $before['lname'] );
+      if ( !write_audit_row( $link, $ID, $before['email'], $name, 'UPDATE',
+                             $diff['old'], $diff['new'], 'My Profile', $actor ) )
+        throw new RuntimeException( 'Profile audit failed' );
+    } );
+    if ( !$saved )
+    {
+      $_SESSION['message'] = 'Your profile could not be saved. Please try again.';
+      header( "Location: {$_SERVER['PHP_SELF']}" );
+      exit();
+    }
 
     // Now update the session variables
     $_SESSION['firstname']    = stripslashes( (string) $fname );

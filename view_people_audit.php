@@ -94,6 +94,8 @@ define( 'AUDIT_FIELD_WHITELIST_GROUPED', [
     'gmpReviewerRole' => 'GMP reviewer role',
   ],
   'Authentication' => [
+    'passwordChanged' => 'Password changed',
+    'passwordReset'   => 'Password reset through recovery',
     'authenticatePAM' => 'PAM authentication',
     'userNamePAM'     => 'PAM username',
   ],
@@ -330,6 +332,8 @@ function audit_format_value( $key, $val, $key_present, $instrument_map )
     case 'advancelevel':
       return h( (string) $val );
 
+    case 'passwordChanged':
+    case 'passwordReset':
     case 'authenticatePAM':
       return $val == '1' ? 'Yes' : 'No';
 

@@ -11,6 +11,7 @@ include 'checkinstance.php';
 include 'config.php';
 include 'db.php';
 include 'lib/utility.php';
+require_once __DIR__ . '/lib/people_audit.php';
 
 // Get the information the new user posted
 include 'get_user_info.php';
@@ -95,14 +96,17 @@ if ( isset( $enable_GMP ) && $enable_GMP )
 }
 
 
-$stmt = $link->prepare($query);
-$stmt->bind_param($args_type, ...$args);
-$stmt->execute()
-      or die("Query failed : $query<br />\n" . mysqli_error($link));
-$userid = $stmt->insert_id;
-$stmt->close();
+$saved = save_with_account_audit( $link, function () use ( $link, $query, $args_type, $args, &$userid )
+{
+    $stmt = $link->prepare( $query );
+    if ( !$stmt || !$stmt->bind_param( $args_type, ...$args ) || !$stmt->execute() )
+        throw new RuntimeException( 'Account insert failed' );
+    $userid = $stmt->insert_id;
+    $stmt->close();
+    audit_account_creation( $link, $userid, true );
+} );
 
-if ( ! $result )
+if ( !$saved )
 {
     echo '<p>There has been an error creating your account. ' .
          'Please contact the system administrator: '          .
