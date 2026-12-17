@@ -31,17 +31,8 @@
   background-color : #f6f8f7;
 }
 
-#content .queue-status {
-  display: inline-block;
-  border-radius: 4px;
-  padding: .1em .5em;
-  background: #edf0ef;
-  color: #243c36;
-  font-weight: bold;
-}
-#content .queue-status.running { background: #daf0e4; color: #205c3a; }
-#content .queue-status.queued { background: #e3ebf7; color: #304e7a; }
-#content .queue-status.canceled, #content .queue-status.failed { background: #f9e3df; color: #80372f; }
+#content tbody.queue_job > tr > th:first-child { border-left: 6px solid var(--status-fill); }
+#content tbody.queue_job td.status_cell { text-align: center; }
 #content .queue_content td { overflow-wrap: anywhere; }
 .queue-sort { margin: .5em 0 1em; }
 .queue-sort select { margin-left: .4em; }

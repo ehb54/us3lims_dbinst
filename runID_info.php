@@ -53,7 +53,7 @@ include 'header.php';
   else
     $text  = experiment_select( $link, 'experimentID' );
 
-  echo $text;
+  echo "<div class='run-details'>$text</div>";
 
 ?>
 </div>
@@ -61,6 +61,33 @@ include 'header.php';
 <?php
 include $common_dir . 'footer.php';
 exit();
+
+function job_status_label( $status )
+{
+  $text = htmlspecialchars( (string) $status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+  return "<span class='queue-status $text'>$text</span>";
+}
+
+// Only format the display copy. Legacy records can also contain plain text.
+function run_document_view( $raw )
+{
+  $text = (string) $raw;
+  if ( strncmp( ltrim( $text ), '<', 1 ) === 0 && ! preg_match( '/<!DOCTYPE(?!\s+[\w:.-]+\s*>)/i', $text )
+       && class_exists( 'DOMDocument' ) )
+  {
+    $doc = new DOMDocument();
+    // Job files can use a simple doctype without an external or internal subset.
+    $doc->preserveWhiteSpace = false;
+    $doc->formatOutput = true;
+    if ( $doc->loadXML( $text, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING ) )
+    {
+      $formatted = $doc->saveXML();
+      if ( $formatted !== false )
+        $text = $formatted;
+    }
+  }
+  return '<pre class="xml-document">' . htmlspecialchars( $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '</pre>';
+}
 
 // Function to create a dropdown for available runIDs
 function experiment_select( $link, $select_name, $current_ID = NULL )
@@ -81,7 +108,8 @@ function experiment_select( $link, $select_name, $current_ID = NULL )
   if ( mysqli_num_rows( $result ) == 0 ) return "";
 
   $text = "<form action='{$_SERVER['PHP_SELF']}' method='get'>\n" .
-          "  <select class='onchange-form-submit' name='$select_name' size='1'>\n" .
+          "  <label class='field-label' for='$select_name'>Run ID</label>\n" .
+          "  <select class='onchange-form-submit identifier-select' id='$select_name' name='$select_name' size='1'>\n" .
           "    <option value=-1>Please select...</option>\n";
   while ( list( $experimentID, $runID, $lname ) = mysqli_fetch_array( $result ) )
   {
@@ -702,6 +730,7 @@ HTML;
 
     while ( list( $ID, $requestID, $gfacID, $status, $updated ) = mysqli_fetch_array( $result ) )
     {
+      $status_label = job_status_label( $status );
       if ( $status != 'completed' )
         $incomplete[] = array( $gfacID, $requestID );
 
@@ -709,7 +738,7 @@ HTML;
       <tr><td>$ID</td>
           <td>$requestID</td>
           <td>$gfacID</td>
-          <td>$status</td>
+          <td>$status_label</td>
           <td>$updated</td>
       </tr>
 
@@ -772,11 +801,12 @@ HTML;
     {
       $in_queue++;
       list( $cluster, $db, $status, $msg, $time ) = mysqli_fetch_array( $result );
+      $status_label = job_status_label( $status );
       $text .= <<<HTML
       <tr><td>$gfacID</td>
           <td>$cluster</td>
           <td>$db</td>
-          <td>$status</td>
+          <td>$status_label</td>
           <td>$msg</td>
           <td>$time</td>
       </tr>
@@ -824,7 +854,7 @@ function HPCDetail( $link, $requestID )
   $row = mysqli_fetch_assoc( $result );
   $result->close();
   $requestID = $row['HPCAnalysisRequestID'];
-  $row['requestXMLFile'] = '<pre class="wrapped">' . htmlentities( $row['requestXMLFile'], ENT_COMPAT | ENT_HTML401 ) . '</pre>';
+  $row['requestXMLFile'] = run_document_view( $row['requestXMLFile'] );
 
   // Save for later
   $requestGUID  = $row['HPCAnalysisRequestGUID'];
@@ -847,10 +877,12 @@ HTML;
   $result = mysqli_query( $link, $query )
            or die( "Query failed : $query<br />\n" . mysqli_error($link));
   $row = mysqli_fetch_assoc( $result );
-  $row['jobfile'] = '<pre class="wrapped">' . htmlentities( $row['jobfile'], ENT_COMPAT | ENT_HTML401 ) . '</pre>';
+  $row['jobfile'] = run_document_view( $row['jobfile'] );
 
   // Populate the status display from the recorded LIMS queue status.
-  $row['gfacStatus'] = htmlspecialchars( $row['queueStatus'] ?? 'n/a', ENT_COMPAT | ENT_HTML401 );
+  $row['gfacStatus'] = job_status_label( $row['queueStatus'] ?? 'n/a' );
+  if ( array_key_exists( 'queueStatus', $row ) )
+    $row['queueStatus'] = $row['gfacStatus'];
 
   // Get queue messages from disk directory, if it still exists
   global $submit_dir;

@@ -120,7 +120,7 @@ if ( $attention )
     $id = (int) $r['dispatchRequestID'];
     $form = "<form method='post'>$csrf<input type='hidden' name='dispatchRequestID' value='$id' />";
     if ( $r['state'] === 'SUBMISSION_UNKNOWN' )
-      $action = $form . "Job ID <input type='text' name='job_id' size='8' /> Evidence <input type='text' name='evidence' size='24' />"
+      $action = $form . "<label class='field-pair'>Job ID <input type='text' name='job_id' size='8' /></label> <label class='field-pair'>Evidence <input type='text' name='evidence' size='24' /></label>"
               . "<input type='submit' name='resolve_unknown' value='Resolve' />"
               . "<input type='submit' name='close_unknown' value='Close as failed' /></form>"
               . "<small>Resolve records the job you found at the cluster. Close ends the request and tells its submitter a job may"

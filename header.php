@@ -18,10 +18,11 @@ $common_css_hash = is_readable( $common_css_file ) ? @hash_file( 'sha256', $comm
 if ( $common_css_hash !== false )
   $common_css .= '?v=' . substr( $common_css_hash, 0, 12 );
 
-echo<<<HTML
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
-    "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+if ( ! defined( 'USLIMS_PROGRESS_DOCUMENT_STARTED' ) )
+  echo '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"'
+     . ' "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">' . "\n";
 
+echo<<<HTML
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
 <!--
 Description   : Website designed and implemented by Dan Zollars 
