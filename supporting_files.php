@@ -19,10 +19,11 @@ include 'lib/utility.php';
 
 // Start displaying page
 $page_title = 'Supporting Files';
-$css = 'css/supporting_files.css?v=f3a8b12b1493';
+$css = 'css/supporting_files.css';
 $js = 'js/supporting_files.js';
 include 'header.php';
 
+$supporting_files_setup_js = asset_url( 'js/supporting_files_setup.js' );
 echo <<< HTML
 <!-- Begin page content -->
 <div id="content">
@@ -104,7 +105,7 @@ echo <<< HTML
 </div>
 </div>
 
-<script src='js/supporting_files_setup.js' type='text/javascript'></script>
+<script src='$supporting_files_setup_js' type='text/javascript'></script>
 
 HTML;
 

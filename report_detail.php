@@ -1,5 +1,6 @@
 <?php
 include 'checkinstance.php';
+include_once 'lib/asset_url.php';
 
 // Are we authorized to view this page?
 if ( !isset($_SESSION['id']) )
@@ -60,12 +61,14 @@ function do_getDoc( $link, $documentID )
 
   $header  = get_header_info( $link, $documentID, $reportID );
 
+  $reports_css = asset_url( 'css/reports.css' );
+  $main_js = asset_url( 'js/main.js' );
   echo <<<HTML
 <html>
 <head>
   <title>US Lims Database - Report Detail</title>
-  <link rel="stylesheet" type="text/css" href="css/reports.css?v=5855cc374ffa" />
-  <script src="js/main.js" type="text/javascript"></script>
+  <link rel="stylesheet" type="text/css" href="$reports_css" />
+  <script src="$main_js" type="text/javascript"></script>
 </head>
 
 <body>
@@ -241,12 +244,13 @@ function send_file( $contents, $filename, $mime_type, $disposition )
 // Function to display an error of one sort or another and exit
 function display_error( $error_text )
 {
+  $reports_css = asset_url( 'css/reports.css' );
   echo <<<HTML
 <html>
 <head>
   <title>US Lims Database - display file error</title>
   <meta name="verify-v1" content="+TIfXSnY08mlIGLtDJVkQxTV4kDYMoWu2GLfWLI7VBE=" />
-  <link rel="stylesheet" type="text/css" href="css/reports.css?v=5855cc374ffa" />
+  <link rel="stylesheet" type="text/css" href="$reports_css" />
 </head>
 
 <body>

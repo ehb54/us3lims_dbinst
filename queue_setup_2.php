@@ -118,7 +118,7 @@ else   // no, gathering info from here
 
 // Start displaying page
 $page_title = "Queue Setup (part 2)";
-$css = 'css/queue_setup.css?v=524ac2f03a99';
+$css = 'css/queue_setup.css';
 include 'header.php';
 
 ?>
