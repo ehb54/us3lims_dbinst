@@ -9,6 +9,7 @@
 include 'config.php';
 include 'db.php';
 include 'lib/utility.php';
+require_once __DIR__ . '/lib/people_audit.php';
 
 if ( !isset( $enable_PAM ) ) {
   $enable_PAM = false;
@@ -30,7 +31,7 @@ if ( ! $email_address )
 
 // Quick check to see if record exists  
 
-$query = "SELECT personID, activated FROM people " .
+$query = "SELECT personID, activated, fname, lname, email FROM people " .
          "WHERE email=?";
 $stmt = mysqli_prepare( $link, $query );
 mysqli_stmt_bind_param( $stmt, 's', $email_address );
@@ -47,7 +48,8 @@ if ( $row_count == 0 )
   exit();
 }
 
-list($personID, $activated) = $row;
+// The lookup ignores case, so the stored address can differ from the one typed.
+list($personID, $activated, $fname, $lname, $stored_email) = $row;
 $result->close();
 $stmt->close();
 
@@ -68,11 +70,27 @@ $random_password = makeRandomPassword();
 
 $db_password = md5($random_password);
 
-$query = "UPDATE people " .
-         "SET password='$db_password' " .
-         "WHERE personID='$personID'";
-mysqli_query( $link, $query )
-      or die("Query failed : $query" . mysqli_error( $link ));
+$saved = save_with_account_audit( $link, function () use ( $link, $db_password, $personID, $stored_email, $fname, $lname )
+{
+  // Recheck eligibility in case the address or activation changed after lookup.
+  $stmt = $link->prepare( 'UPDATE people SET password = ? WHERE personID = ? AND email = ? AND activated = 1' );
+  if ( !$stmt || !$stmt->bind_param( 'sis', $db_password, $personID, $stored_email ) ||
+       !$stmt->execute() || $stmt->affected_rows !== 1 )
+    throw new RuntimeException( 'Password recovery failed', audit_errno( $link, $stmt ) );
+  $stmt->close();
+
+  $actor = [ 'personID' => null, 'email' => null, 'name' => 'Password recovery' ];
+  if ( !write_audit_row( $link, $personID, $stored_email, trim( $fname . ' ' . $lname ),
+                         'UPDATE', null, [ 'passwordReset' => true ], 'Password recovery', $actor ) )
+    throw new RuntimeException( 'Password recovery audit failed' );
+} );
+
+if ( !$saved )
+{
+  $message = 'Your password could not be reset. Please try again.';
+  include 'lost_password.php';
+  exit();
+}
 
 $subject = "System Password";
 $message = "We have reset your password at your request.
@@ -87,7 +105,7 @@ The $org_name Admins.
    
 This is an automated response, do not reply!";
 
-LIMS_mailer( $email_address, $subject, $message );
+LIMS_mailer( $stored_email, $subject, $message );
 
 $message =  "Your password has been sent to you via email. " . 
             "Please check your email for your new password.";

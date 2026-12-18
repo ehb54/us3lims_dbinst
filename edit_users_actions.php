@@ -58,178 +58,17 @@ function _eu_redirect_and_exit( $url )
 // Audit helpers
 // ---------------------------------------------------------------------------
 
-// Fields that must never appear in audit JSON columns.
-// Covers passwords, hashes, tokens, and system-managed timestamps.
-define( 'AUDIT_EXCLUDED_FIELDS', [
-  'password',
-  'passwd',
-  'pwd',
-  'hash',
-  'token',
-  'reset_token',
-  'session',
-  'lastLogin',
-  'personGUID',
-] );
+require_once __DIR__ . '/lib/people_audit.php';
 
-// Returns an array with the three changed-by identity fields sourced from the
-// current session.  Uses loginID (never changes in delegation) rather than id.
-function audit_actor_snapshot()
-{
-  return [
-    'personID' => isset( $_SESSION['loginID'] ) ? intval( $_SESSION['loginID'] ) : null,
-    'email'    => $_SESSION['email']     ?? null,
-    'name'     => isset( $_SESSION['firstname'], $_SESSION['lastname'] )
-                  ? trim( $_SESSION['firstname'] . ' ' . $_SESSION['lastname'] )
-                  : null,
-  ];
-}
-
-// Removes excluded fields from an associative array before it is written to
-// an audit column.  Returns the filtered array, or null if the input is null.
-function audit_filter_values( $values )
-{
-  if ( $values === null ) return null;
-  return array_diff_key( $values, array_flip( AUDIT_EXCLUDED_FIELDS ) );
-}
-
-// Computes a diff between two associative arrays representing the same row.
-// Returns [ 'old' => [...], 'new' => [...] ] containing only keys whose
-// values differ.  Excluded fields are stripped before comparison.
-// Returns null for both sides if no auditable fields changed.
-function audit_diff( $old_row, $new_row )
-{
-  $old_row = audit_filter_values( $old_row );
-  $new_row = audit_filter_values( $new_row );
-
-  $old_diff = [];
-  $new_diff = [];
-
-  $all_keys = array_unique( array_merge( array_keys( $old_row ), array_keys( $new_row ) ) );
-  foreach ( $all_keys as $key )
-  {
-    $old_val = $old_row[ $key ] ?? null;
-    $new_val = $new_row[ $key ] ?? null;
-    // Cast to string for comparison so '1' and 1 are treated as equal.
-    if ( (string) $old_val !== (string) $new_val )
-    {
-      $old_diff[ $key ] = $old_val;
-      $new_diff[ $key ] = $new_val;
-    }
-  }
-
-  if ( empty( $old_diff ) && empty( $new_diff ) ) return null;
-
-  return [ 'old' => $old_diff, 'new' => $new_diff ];
-}
-
-// Makes sure people_audit has its created_at_utc column, adding it on a host the upgrade has not
-// reached yet. Called before a save's transaction: ALTER TABLE commits implicitly, so inside one
-// it would commit the user change before the audit row is written. False when the column is
-// missing and this account cannot add it; the save is then refused rather than written unflagged.
-function ensure_audit_flag_column( $link )
-{
-  try
-  {
-    $res = mysqli_query( $link, "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
-                              . " AND TABLE_NAME = 'people_audit' AND COLUMN_NAME = 'created_at_utc'" );
-    if ( $res && (int) mysqli_fetch_row( $res )[ 0 ] > 0 )
-      return true;
-    return (bool) mysqli_query( $link, "ALTER TABLE people_audit ADD COLUMN IF NOT EXISTS created_at_utc TINYINT(1) NOT NULL DEFAULT 0" );
-  }
-  catch ( mysqli_sql_exception $e )
-  {
-    error_log( 'people_audit created_at_utc column: ' . $e->getMessage() );
-    return false;
-  }
-}
-
-// Refuses the save when ensure_audit_flag_column() could not provide the column.
+// Refuses the save when ensure_audit_flag_column() did not find the column.
 // $repost_type ('update' or 'create') keeps the form the admin typed for the redisplay.
 function _eu_refuse_without_audit_column( $repost_type = null )
 {
   if ( $repost_type !== null )
     _eu_stash_repost( $repost_type, $_POST );
-  $_SESSION['message'] = 'The change was not saved: the people_audit table lacks its created_at_utc column and'
-                       . ' this account cannot add it. Ask the administrator to run uslims_upgrade.php --apply.';
+  $_SESSION['message'] = 'The change was not saved: the people_audit table lacks its created_at_utc column.'
+                       . ' Ask the administrator to run uslims_upgrade.php --apply.';
   _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
-}
-
-// Inserts one row into people_audit.
-//
-// Parameters:
-//   $link       -- the mysqli connection
-//   $personID   -- the people.personID that was created/updated/deleted
-//   $user_email -- email snapshot of the user at the time of the action
-//   $user_name  -- name snapshot of the user at the time of the action
-//   $action     -- one of the people_audit action enum values
-//   $old_values -- associative array or null; will be filtered and JSON-encoded
-//   $new_values -- associative array or null; will be filtered and JSON-encoded
-//   $notes      -- optional VARCHAR(255) string, or null
-//
-// Does not throw.  Logs any error to the PHP error log and returns false on
-// failure so that the caller can decide whether to propagate the error.
-// When called inside a transaction the caller is responsible for rolling back
-// if a false return value must abort the operation.
-function write_audit_row( $link, $personID, $user_email, $user_name, $action, $old_values, $new_values, $notes = null )
-{
-  $actor = audit_actor_snapshot();
-
-  $old_json = ( $old_values !== null ) ? json_encode( audit_filter_values( $old_values ) ) : null;
-  $new_json = ( $new_values !== null ) ? json_encode( audit_filter_values( $new_values ) ) : null;
-
-  // created_at is written explicitly as UTC_TIMESTAMP(), not left to the
-  // column's own DEFAULT CURRENT_TIMESTAMP: CURRENT_TIMESTAMP is the
-  // session's time zone, which on a host whose MySQL session is not UTC
-  // records audit events under local time while every other timestamp this
-  // table is read against (view_people_audit.php's filters and display) is
-  // documented and labeled as UTC. Unconditional, not gated on whether
-  // this instance's migration boundary has been recorded yet: a
-  // newinst-created instance never gets a boundary row at all, so gating
-  // on one would leave every row a fresh instance writes in local time.
-  //
-  // created_at_utc = 1 is dbutils' own per-row signal (utility.php's
-  // ensure_people_audit_utc_flag_column()/migrate_people_audit_created_at_
-  // to_utc()) that this row is already correct and must never be shifted
-  // by the local-time-to-UTC migration -- set here, at the moment of
-  // writing, rather than inferred later from timing or an auditID
-  // snapshot, which is exactly what let a row written in the gap between
-  // this code going live and uslims_upgrade.php actually completing get
-  // wrongly reconverted. The caller ensures the column before its
-  // transaction (ensure_audit_flag_column()).
-
-  $sql = "INSERT INTO people_audit
-            ( personID,  user_email,  user_name,  changed_by_personID,  changed_by_email,  changed_by_name,  action,  old_values,  new_values,  notes,  created_at,      created_at_utc )
-          VALUES
-            ( ?,         ?,           ?,          ?,                    ?,                 ?,                ?,       ?,           ?,           ?,      UTC_TIMESTAMP(), 1 )";
-
-  $stmt = $link->prepare( $sql );
-  if ( !$stmt )
-  {
-    error_log( 'people_audit prepare failed: ' . $link->error );
-    return false;
-  }
-
-  $stmt->bind_param(
-    'ississssss',
-    $personID,
-    $user_email,
-    $user_name,
-    $actor['personID'],
-    $actor['email'],
-    $actor['name'],
-    $action,
-    $old_json,
-    $new_json,
-    $notes
-  );
-
-  $ok = $stmt->execute();
-  if ( !$ok )
-    error_log( 'people_audit insert failed: ' . $stmt->error );
-
-  $stmt->close();
-  return $ok;
 }
 
 // Loads instrument permissions for a given personID from the permits table.
@@ -241,7 +80,7 @@ function audit_load_instrument_permissions( $link, $personID )
   $stmt = $link->prepare( "SELECT DISTINCT instrumentID FROM permits WHERE personID = ? ORDER BY instrumentID ASC" );
   if ( !$stmt )
   {
-    error_log( 'audit_load_instrument_permissions prepare failed: ' . $link->error );
+    error_log( 'audit_load_instrument_permissions prepare failed: errno ' . audit_errno( $link ) );
     return '';
   }
   $stmt->bind_param( 'i', $personID );
@@ -408,7 +247,7 @@ function do_delete($link)
     $snap_stmt  = $link->prepare( $snap_query );
     $snap_stmt->bind_param( 'i', $personID );
     if ( !$snap_stmt->execute() )
-      throw new RuntimeException( 'Pre-delete snapshot query failed: ' . $snap_stmt->error );
+      throw new RuntimeException( 'Pre-delete snapshot query failed: errno ' . $snap_stmt->errno );
     $snap_result     = $snap_stmt->get_result();
     $delete_snapshot = $snap_result->fetch_assoc();   // null if admin-protected
     $snap_result->close();
@@ -416,13 +255,16 @@ function do_delete($link)
 
     $userNamePAM = $delete_snapshot['userNamePAM'] ?? null;
 
+    // Before the delete, which may remove the actor's own row.
+    $actor = audit_actor_snapshot( $link );
+
     $query = "DELETE FROM people " .
              "WHERE personID = ? " .
              "AND email NOT IN ( '$admins' ) ";
     $stmt = $link->prepare( $query );
     $stmt->bind_param( 'i', $personID );
     if ( !$stmt->execute() )
-      throw new RuntimeException( 'Delete failed: ' . $stmt->error );
+      throw new RuntimeException( 'Delete failed: errno ' . $stmt->errno );
     $affected = $stmt->affected_rows;
     $stmt->close();
 
@@ -434,7 +276,7 @@ function do_delete($link)
                               $delete_snapshot['email'] ?? null,
                               trim( ( $delete_snapshot['fname'] ?? '' ) . ' ' . ( $delete_snapshot['lname'] ?? '' ) ) ?: null,
                               'DELETE',
-                              $delete_snapshot, null );
+                              $delete_snapshot, null, null, $actor );
       if ( !$ok )
         throw new RuntimeException( 'Audit insert failed for DELETE of personID ' . $personID );
     }
@@ -482,7 +324,7 @@ function do_update($link)
     return;
   }
 
-  $activated       = ( $_POST['activated'] == 'on' ) ? 1 : 0;
+  $activated       = ( isset( $_POST['activated'] ) && $_POST['activated'] == 'on' ) ? 1 : 0;
   $account_enabled = ( isset( $_POST['account_enabled'] ) && $_POST['account_enabled'] == 'on' ) ? 1 : 0;
   $userlevel       = intval( $_POST['userlevel'] );
   $advancelevel    = $_POST['advancelevel'];
@@ -560,7 +402,7 @@ function do_update($link)
       );
       $pre_stmt->bind_param( 'i', $personID );
       if ( !$pre_stmt->execute() )
-        throw new RuntimeException( 'Pre-update snapshot query failed: ' . $pre_stmt->error );
+        throw new RuntimeException( 'Pre-update snapshot query failed: errno ' . $pre_stmt->errno );
       $pre_result   = $pre_stmt->get_result();
       $pre_snapshot = $pre_result->fetch_assoc();
       $pre_result->close();
@@ -572,6 +414,10 @@ function do_update($link)
 
       // Also capture last_userNamePAM from the snapshot for the PAM grant_integrity call.
       $last_userNamePAM = $pre_snapshot['userNamePAM'] ?? null;
+
+      // Before the update, which may change the actor's own name or email.
+      $actor = audit_actor_snapshot( $link );
+
       // language=MariaDB
       $query = "UPDATE people " .
                "SET lname             = ?,   " .
@@ -609,7 +455,7 @@ function do_update($link)
       $stmt = $link->prepare( $query );
       $stmt->bind_param( $arg_types, ...$args );
       if ( !$stmt->execute() )
-        throw new RuntimeException( 'Update failed: ' . $stmt->error );
+        throw new RuntimeException( 'Update failed: errno ' . $stmt->errno );
       $stmt->close();
 
       // Now delete operator permissions, because we're going to redo it
@@ -618,7 +464,7 @@ function do_update($link)
       $stmt = $link->prepare( $query );
       $stmt->bind_param( 'i', $personID );
       if ( !$stmt->execute() )
-        throw new RuntimeException( 'Permits delete failed: ' . $stmt->error );
+        throw new RuntimeException( 'Permits delete failed: errno ' . $stmt->errno );
       $stmt->close();
 
       $query  = "INSERT INTO permits " .
@@ -631,7 +477,7 @@ function do_update($link)
       {
         $stmt->bind_param( 'ii', $instrumentID, $personID );
         if ( !$stmt->execute() )
-          throw new RuntimeException( 'Permits insert failed: ' . $stmt->error );
+          throw new RuntimeException( 'Permits insert failed: errno ' . $stmt->errno );
       }
       $stmt->close();
 
@@ -644,7 +490,7 @@ function do_update($link)
       );
       $post_stmt->bind_param( 'i', $personID );
       if ( !$post_stmt->execute() )
-        throw new RuntimeException( 'Post-update snapshot query failed: ' . $post_stmt->error );
+        throw new RuntimeException( 'Post-update snapshot query failed: errno ' . $post_stmt->errno );
       $post_result   = $post_stmt->get_result();
       $post_snapshot = $post_result->fetch_assoc();
       $post_result->close();
@@ -660,7 +506,7 @@ function do_update($link)
       // Write escalation audit row first if a clamp occurred.
       if ( $escalation_notes !== null )
       {
-        $ok = write_audit_row( $link, $personID, $user_email, $user_name, 'ESCALATION_REJECTED', null, null, $escalation_notes );
+        $ok = write_audit_row( $link, $personID, $user_email, $user_name, 'ESCALATION_REJECTED', null, null, $escalation_notes, $actor );
         if ( !$ok )
           throw new RuntimeException( 'Audit insert failed for ESCALATION_REJECTED, personID ' . $personID );
       }
@@ -677,7 +523,7 @@ function do_update($link)
         else
           $audit_action = 'UPDATE';
 
-        $ok = write_audit_row( $link, $personID, $user_email, $user_name, $audit_action, $diff['old'], $diff['new'] );
+        $ok = write_audit_row( $link, $personID, $user_email, $user_name, $audit_action, $diff['old'], $diff['new'], null, $actor );
         if ( !$ok )
           throw new RuntimeException( 'Audit insert failed for ' . $audit_action . ', personID ' . $personID );
       }
@@ -790,32 +636,11 @@ function do_create($link)
     try
     {
       if ( !$stmt->execute() )
-        throw new RuntimeException( 'Create failed: ' . $stmt->error );
+        throw new RuntimeException( 'Create failed: errno ' . $stmt->errno );
       $new = $stmt->insert_id;
       $stmt->close();
 
-      // Fetch the newly created row to capture DB-applied defaults in the audit record.
-      $snap_stmt = $link->prepare(
-        "SELECT lname, fname, organization, address, city, state, zip, country,
-                phone, email, activated, account_enabled, userlevel, advancelevel,
-                clusterAuthorizations, gmpReviewerRole, authenticatePAM, userNamePAM
-         FROM people WHERE personID = ?"
-      );
-      $snap_stmt->bind_param( 'i', $new );
-      if ( !$snap_stmt->execute() )
-        throw new RuntimeException( 'Post-create snapshot query failed: ' . $snap_stmt->error );
-      $snap_result     = $snap_stmt->get_result();
-      $create_snapshot = $snap_result->fetch_assoc();
-      $snap_result->close();
-      $snap_stmt->close();
-
-      $ok = write_audit_row( $link, $new,
-                              $create_snapshot['email'] ?? null,
-                              trim( ( $create_snapshot['fname'] ?? '' ) . ' ' . ( $create_snapshot['lname'] ?? '' ) ) ?: null,
-                              'CREATE', null, $create_snapshot );
-      if ( !$ok )
-        throw new RuntimeException( 'Audit insert failed for CREATE, personID ' . $new );
-
+      audit_account_creation( $link, $new );
       $link->commit();
     }
     catch ( RuntimeException $e )
