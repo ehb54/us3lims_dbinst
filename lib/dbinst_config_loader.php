@@ -386,7 +386,7 @@ function us3_dbinst_config_load( $instance, $root = null,
     if ( !is_array( $configs ) ||
          !isset( $configs[ 'gfac' ][ 'password' ] ) ||
          !is_string( $configs[ 'gfac' ][ 'password' ] ) )
-      us3_dbinst_config_fail( 'credential INI has no gfac password' );
+      us3_dbinst_config_fail( 'credential INI has no job-tracking database password' );
 
     $values[ 'cfgfile' ] = $cfgfile;
     $values[ 'configs' ] = $configs;

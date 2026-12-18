@@ -776,7 +776,7 @@ function orphan_HPCResults($link)
   <thead>
     <tr><th>ID</th>
         <th>Request ID</th>
-        <th>gfac ID</th>
+        <th>Job ID</th>
         <th>Status</th>
         <th>Updated</th>
     </tr>
