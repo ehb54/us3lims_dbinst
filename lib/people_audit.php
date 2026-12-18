@@ -13,15 +13,36 @@ define( 'AUDIT_EXCLUDED_FIELDS', [
   'personGUID',
 ] );
 
-// loginID stays with the signed-in operator during delegation.
-function audit_actor_snapshot()
+// Driver error text can quote submitted values, so only its number is logged.
+function audit_errno( $link, $stmt = null )
 {
+  return (int) ( $stmt ? $stmt->errno : $link->errno );
+}
+
+// loginID stays with the signed-in operator during delegation, while the session
+// name becomes the subject's, so the actor is read from the operator's own row.
+// Throws when that row cannot be read. Call it before changing or deleting an
+// account that may be the operator's own.
+function audit_actor_snapshot( $link )
+{
+  if ( !isset( $_SESSION['loginID'] ) )
+    throw new RuntimeException( 'Missing signed-in operator' );
+
+  $login_id = intval( $_SESSION['loginID'] );
+  $stmt = $link->prepare( 'SELECT fname, lname, email FROM people WHERE personID = ?' );
+  if ( !$stmt || !$stmt->bind_param( 'i', $login_id ) || !$stmt->execute() )
+    throw new RuntimeException( 'Audit actor lookup failed', audit_errno( $link, $stmt ) );
+  $result = $stmt->get_result();
+  $row = $result ? $result->fetch_assoc() : null;
+  $stmt->close();
+  if ( !$row )
+    throw new RuntimeException( 'Missing audit actor' );
+
+  // Stored values carry addslashes() from get_user_info.php; checkuser.php strips them too.
   return [
-    'personID' => isset( $_SESSION['loginID'] ) ? intval( $_SESSION['loginID'] ) : null,
-    'email'    => $_SESSION['email']     ?? null,
-    'name'     => isset( $_SESSION['firstname'], $_SESSION['lastname'] )
-                  ? trim( $_SESSION['firstname'] . ' ' . $_SESSION['lastname'] )
-                  : null,
+    'personID' => $login_id,
+    'email'    => stripslashes( (string) $row['email'] ),
+    'name'     => trim( stripslashes( $row['fname'] . ' ' . $row['lname'] ) ),
   ];
 }
 
@@ -57,35 +78,52 @@ function audit_diff( $old_row, $new_row )
   return [ 'old' => $old_diff, 'new' => $new_diff ];
 }
 
-// Run before the transaction because ALTER TABLE commits implicitly.
+// Check only: uslims_upgrade.php adds the column, the web account never alters tables.
 function ensure_audit_flag_column( $link )
 {
   try
   {
     $res = mysqli_query( $link, "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
                               . " AND TABLE_NAME = 'people_audit' AND COLUMN_NAME = 'created_at_utc'" );
-    if ( $res && (int) mysqli_fetch_row( $res )[ 0 ] > 0 )
-      return true;
-    return (bool) mysqli_query( $link, "ALTER TABLE people_audit ADD COLUMN IF NOT EXISTS created_at_utc TINYINT(1) NOT NULL DEFAULT 0" );
+    $errno = audit_errno( $link );
   }
   catch ( mysqli_sql_exception $e )
   {
-    error_log( 'people_audit created_at_utc column: ' . $e->getMessage() );
+    $res   = false;
+    $errno = (int) $e->getCode();
+  }
+  if ( !$res )
+  {
+    error_log( "people_audit created_at_utc column check failed: errno $errno" );
     return false;
   }
+  if ( (int) mysqli_fetch_row( $res )[ 0 ] > 0 )
+    return true;
+  error_log( 'people_audit lacks the created_at_utc column, so account changes are refused:'
+           . ' run uslims_upgrade.php --apply on the LIMS host' );
+  return false;
 }
 
-// Public requests supply an explicit actor. Roll back on failure.
+// Public requests supply an explicit actor. Returns false, or throws when the
+// signed-in actor cannot be read; the caller rolls back either way.
 function write_audit_row( $link, $personID, $user_email, $user_name, $action, $old_values, $new_values, $notes = null, $actor = null )
 {
   if ( $actor === null )
-    $actor = audit_actor_snapshot();
+    $actor = audit_actor_snapshot( $link );
 
-  $old_json = ( $old_values !== null ) ? json_encode( audit_filter_values( $old_values ) ) : null;
-  $new_json = ( $new_values !== null ) ? json_encode( audit_filter_values( $new_values ) ) : null;
-
-  if ( $old_json === false || $new_json === false )
-    return false;
+  // Invalid UTF-8 cannot be encoded. Refuse the write rather than record altered values.
+  $json = [];
+  foreach ( [ $old_values, $new_values ] as $values )
+  {
+    $encoded = ( $values !== null ) ? json_encode( audit_filter_values( $values ) ) : null;
+    if ( $encoded === false )
+    {
+      error_log( 'people_audit values could not be encoded: json error ' . json_last_error() );
+      return false;
+    }
+    $json[] = $encoded;
+  }
+  list( $old_json, $new_json ) = $json;
 
   // Mark UTC rows so the upgrade skips them during timestamp conversion.
   $sql = "INSERT INTO people_audit
@@ -96,7 +134,7 @@ function write_audit_row( $link, $personID, $user_email, $user_name, $action, $o
   $stmt = $link->prepare( $sql );
   if ( !$stmt )
   {
-    error_log( 'people_audit prepare failed: ' . $link->error );
+    error_log( 'people_audit prepare failed: errno ' . audit_errno( $link ) );
     return false;
   }
 
@@ -116,7 +154,7 @@ function write_audit_row( $link, $personID, $user_email, $user_name, $action, $o
 
   $ok = $stmt->execute();
   if ( !$ok )
-    error_log( 'people_audit insert failed: ' . $stmt->error );
+    error_log( 'people_audit insert failed: errno ' . audit_errno( $link, $stmt ) );
 
   $stmt->close();
   return $ok;
@@ -132,7 +170,7 @@ function audit_account_creation( $link, $personID, $self_registration = false )
      FROM people WHERE personID = ?"
   );
   if ( !$stmt || !$stmt->bind_param( 'i', $personID ) || !$stmt->execute() )
-    throw new RuntimeException( 'Account audit snapshot failed' );
+    throw new RuntimeException( 'Account audit snapshot failed', audit_errno( $link, $stmt ) );
   $result = $stmt->get_result();
   $row = $result ? $result->fetch_assoc() : null;
   $stmt->close();
@@ -153,12 +191,14 @@ function save_with_account_audit( $link, $save )
   $started = false;
   try
   {
-    if ( !ensure_audit_flag_column( $link ) || !$link->begin_transaction() )
-      throw new RuntimeException( 'Could not start account transaction' );
+    if ( !ensure_audit_flag_column( $link ) )   // logs the reason
+      return false;
+    if ( !$link->begin_transaction() )
+      throw new RuntimeException( 'Could not start account transaction', audit_errno( $link ) );
     $started = true;
     $save();
     if ( !$link->commit() )
-      throw new RuntimeException( 'Account commit failed' );
+      throw new RuntimeException( 'Account commit failed', audit_errno( $link ) );
     return true;
   }
   catch ( Throwable $e )
@@ -181,7 +221,7 @@ function audit_profile_snapshot( $link, $id, $proposed_password = null )
        FROM people WHERE personID = ? FOR UPDATE'
   );
   if ( !$stmt || !$stmt->bind_param( 'si', $proposed_password, $id ) || !$stmt->execute() )
-    throw new RuntimeException( 'Profile snapshot failed' );
+    throw new RuntimeException( 'Profile snapshot failed', audit_errno( $link, $stmt ) );
   $result = $stmt->get_result();
   $row = $result ? $result->fetch_assoc() : null;
   $stmt->close();

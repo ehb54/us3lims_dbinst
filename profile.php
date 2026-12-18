@@ -128,12 +128,20 @@ function do_update($link)
     $query .= "WHERE personID = ? ";
     $args[] = $ID;
     $args_type .= 'i';
-    $saved = save_with_account_audit( $link, function () use ( $link, $ID, $pw, $query, $args_type, $args )
+    $duplicate_email = false;
+    $saved = save_with_account_audit( $link, function () use ( $link, $ID, $pw, $query, $args_type, $args, &$duplicate_email )
     {
       list( $before, $password_change ) = audit_profile_snapshot( $link, $ID, $pw );
+      // Before the update, so a change to the actor's own email is recorded under the old one.
+      $actor = audit_actor_snapshot( $link );
       $stmt = $link->prepare( $query );
       if ( !$stmt || !$stmt->bind_param( $args_type, ...$args ) || !$stmt->execute() )
-        throw new RuntimeException( 'Profile update failed' );
+      {
+        $errno = audit_errno( $link, $stmt );
+        // ER_DUP_ENTRY: email is the only unique column this update sets.
+        $duplicate_email = ( $errno === 1062 );
+        throw new RuntimeException( 'Profile update failed', $errno );
+      }
       $stmt->close();
 
       list( $after ) = audit_profile_snapshot( $link, $ID );
@@ -146,14 +154,6 @@ function do_update($link)
         $diff['new']['passwordChanged'] = true;
       }
 
-      // During delegation the session display name belongs to the subject.
-      $actor = audit_actor_snapshot();
-      if ( $actor['personID'] !== null && $actor['personID'] !== (int) $ID )
-      {
-        list( $login ) = audit_profile_snapshot( $link, $actor['personID'] );
-        $actor['name'] = trim( $login['fname'] . ' ' . $login['lname'] );
-        $actor['email'] = $login['email'];
-      }
       $name = trim( $before['fname'] . ' ' . $before['lname'] );
       if ( !write_audit_row( $link, $ID, $before['email'], $name, 'UPDATE',
                              $diff['old'], $diff['new'], 'My Profile', $actor ) )
@@ -161,7 +161,9 @@ function do_update($link)
     } );
     if ( !$saved )
     {
-      $_SESSION['message'] = 'Your profile could not be saved. Please try again.';
+      $_SESSION['message'] = $duplicate_email
+        ? 'That email address is already registered to another account. Changes were not recorded.'
+        : 'Your profile could not be saved. Please try again.';
       header( "Location: {$_SERVER['PHP_SELF']}" );
       exit();
     }
@@ -170,7 +172,9 @@ function do_update($link)
     $_SESSION['firstname']    = stripslashes( (string) $fname );
     $_SESSION['lastname']     = stripslashes( (string) $lname );
     $_SESSION['phone']        = $phone;
-    $_SESSION['email']        = $email;
+    // The session email stays the signed-in person's while they act for someone else.
+    if ( (int) $_SESSION['loginID'] === (int) $ID )
+      $_SESSION['email']      = stripslashes( (string) $email );
 
     $_SESSION['message'] = "Personal information updated.";
   }

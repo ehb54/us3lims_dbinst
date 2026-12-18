@@ -100,7 +100,7 @@ $saved = save_with_account_audit( $link, function () use ( $link, $query, $args_
 {
     $stmt = $link->prepare( $query );
     if ( !$stmt || !$stmt->bind_param( $args_type, ...$args ) || !$stmt->execute() )
-        throw new RuntimeException( 'Account insert failed' );
+        throw new RuntimeException( 'Account insert failed', audit_errno( $link, $stmt ) );
     $userid = $stmt->insert_id;
     $stmt->close();
     audit_account_creation( $link, $userid, true );

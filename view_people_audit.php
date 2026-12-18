@@ -17,7 +17,7 @@
  *   date_from  YYYY-MM-DD in UTC, inclusive lower bound on created_at
  *   date_to    YYYY-MM-DD in UTC, inclusive upper bound on created_at
  *
- * created_at is written as UTC_TIMESTAMP() (edit_users_actions.php's
+ * created_at is written as UTC_TIMESTAMP() (lib/people_audit.php's
  * write_audit_row()), not the column's local-session-time default, so every
  * date_from/date_to boundary below is a UTC calendar day and every
  * timestamp shown is labeled UTC rather than silently being whatever the

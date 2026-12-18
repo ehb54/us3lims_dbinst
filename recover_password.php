@@ -31,7 +31,7 @@ if ( ! $email_address )
 
 // Quick check to see if record exists  
 
-$query = "SELECT personID, activated, fname, lname FROM people " .
+$query = "SELECT personID, activated, fname, lname, email FROM people " .
          "WHERE email=?";
 $stmt = mysqli_prepare( $link, $query );
 mysqli_stmt_bind_param( $stmt, 's', $email_address );
@@ -48,7 +48,8 @@ if ( $row_count == 0 )
   exit();
 }
 
-list($personID, $activated, $fname, $lname) = $row;
+// The lookup ignores case, so the stored address can differ from the one typed.
+list($personID, $activated, $fname, $lname, $stored_email) = $row;
 $result->close();
 $stmt->close();
 
@@ -69,17 +70,17 @@ $random_password = makeRandomPassword();
 
 $db_password = md5($random_password);
 
-$saved = save_with_account_audit( $link, function () use ( $link, $db_password, $personID, $email_address, $fname, $lname )
+$saved = save_with_account_audit( $link, function () use ( $link, $db_password, $personID, $stored_email, $fname, $lname )
 {
   // Recheck eligibility in case the address or activation changed after lookup.
   $stmt = $link->prepare( 'UPDATE people SET password = ? WHERE personID = ? AND email = ? AND activated = 1' );
-  if ( !$stmt || !$stmt->bind_param( 'sis', $db_password, $personID, $email_address ) ||
+  if ( !$stmt || !$stmt->bind_param( 'sis', $db_password, $personID, $stored_email ) ||
        !$stmt->execute() || $stmt->affected_rows !== 1 )
-    throw new RuntimeException( 'Password recovery failed' );
+    throw new RuntimeException( 'Password recovery failed', audit_errno( $link, $stmt ) );
   $stmt->close();
 
   $actor = [ 'personID' => null, 'email' => null, 'name' => 'Password recovery' ];
-  if ( !write_audit_row( $link, $personID, $email_address, trim( $fname . ' ' . $lname ),
+  if ( !write_audit_row( $link, $personID, $stored_email, trim( $fname . ' ' . $lname ),
                          'UPDATE', null, [ 'passwordReset' => true ], 'Password recovery', $actor ) )
     throw new RuntimeException( 'Password recovery audit failed' );
 } );
@@ -104,7 +105,7 @@ The $org_name Admins.
    
 This is an automated response, do not reply!";
 
-LIMS_mailer( $email_address, $subject, $message );
+LIMS_mailer( $stored_email, $subject, $message );
 
 $message =  "Your password has been sent to you via email. " . 
             "Please check your email for your new password.";

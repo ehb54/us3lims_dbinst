@@ -60,14 +60,14 @@ function _eu_redirect_and_exit( $url )
 
 require_once __DIR__ . '/lib/people_audit.php';
 
-// Refuses the save when ensure_audit_flag_column() could not provide the column.
+// Refuses the save when ensure_audit_flag_column() did not find the column.
 // $repost_type ('update' or 'create') keeps the form the admin typed for the redisplay.
 function _eu_refuse_without_audit_column( $repost_type = null )
 {
   if ( $repost_type !== null )
     _eu_stash_repost( $repost_type, $_POST );
-  $_SESSION['message'] = 'The change was not saved: the people_audit table lacks its created_at_utc column and'
-                       . ' this account cannot add it. Ask the administrator to run uslims_upgrade.php --apply.';
+  $_SESSION['message'] = 'The change was not saved: the people_audit table lacks its created_at_utc column.'
+                       . ' Ask the administrator to run uslims_upgrade.php --apply.';
   _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
 }
 
@@ -80,7 +80,7 @@ function audit_load_instrument_permissions( $link, $personID )
   $stmt = $link->prepare( "SELECT DISTINCT instrumentID FROM permits WHERE personID = ? ORDER BY instrumentID ASC" );
   if ( !$stmt )
   {
-    error_log( 'audit_load_instrument_permissions prepare failed: ' . $link->error );
+    error_log( 'audit_load_instrument_permissions prepare failed: errno ' . audit_errno( $link ) );
     return '';
   }
   $stmt->bind_param( 'i', $personID );
@@ -247,7 +247,7 @@ function do_delete($link)
     $snap_stmt  = $link->prepare( $snap_query );
     $snap_stmt->bind_param( 'i', $personID );
     if ( !$snap_stmt->execute() )
-      throw new RuntimeException( 'Pre-delete snapshot query failed: ' . $snap_stmt->error );
+      throw new RuntimeException( 'Pre-delete snapshot query failed: errno ' . $snap_stmt->errno );
     $snap_result     = $snap_stmt->get_result();
     $delete_snapshot = $snap_result->fetch_assoc();   // null if admin-protected
     $snap_result->close();
@@ -255,13 +255,16 @@ function do_delete($link)
 
     $userNamePAM = $delete_snapshot['userNamePAM'] ?? null;
 
+    // Before the delete, which may remove the actor's own row.
+    $actor = audit_actor_snapshot( $link );
+
     $query = "DELETE FROM people " .
              "WHERE personID = ? " .
              "AND email NOT IN ( '$admins' ) ";
     $stmt = $link->prepare( $query );
     $stmt->bind_param( 'i', $personID );
     if ( !$stmt->execute() )
-      throw new RuntimeException( 'Delete failed: ' . $stmt->error );
+      throw new RuntimeException( 'Delete failed: errno ' . $stmt->errno );
     $affected = $stmt->affected_rows;
     $stmt->close();
 
@@ -273,7 +276,7 @@ function do_delete($link)
                               $delete_snapshot['email'] ?? null,
                               trim( ( $delete_snapshot['fname'] ?? '' ) . ' ' . ( $delete_snapshot['lname'] ?? '' ) ) ?: null,
                               'DELETE',
-                              $delete_snapshot, null );
+                              $delete_snapshot, null, null, $actor );
       if ( !$ok )
         throw new RuntimeException( 'Audit insert failed for DELETE of personID ' . $personID );
     }
@@ -399,7 +402,7 @@ function do_update($link)
       );
       $pre_stmt->bind_param( 'i', $personID );
       if ( !$pre_stmt->execute() )
-        throw new RuntimeException( 'Pre-update snapshot query failed: ' . $pre_stmt->error );
+        throw new RuntimeException( 'Pre-update snapshot query failed: errno ' . $pre_stmt->errno );
       $pre_result   = $pre_stmt->get_result();
       $pre_snapshot = $pre_result->fetch_assoc();
       $pre_result->close();
@@ -411,6 +414,10 @@ function do_update($link)
 
       // Also capture last_userNamePAM from the snapshot for the PAM grant_integrity call.
       $last_userNamePAM = $pre_snapshot['userNamePAM'] ?? null;
+
+      // Before the update, which may change the actor's own name or email.
+      $actor = audit_actor_snapshot( $link );
+
       // language=MariaDB
       $query = "UPDATE people " .
                "SET lname             = ?,   " .
@@ -448,7 +455,7 @@ function do_update($link)
       $stmt = $link->prepare( $query );
       $stmt->bind_param( $arg_types, ...$args );
       if ( !$stmt->execute() )
-        throw new RuntimeException( 'Update failed: ' . $stmt->error );
+        throw new RuntimeException( 'Update failed: errno ' . $stmt->errno );
       $stmt->close();
 
       // Now delete operator permissions, because we're going to redo it
@@ -457,7 +464,7 @@ function do_update($link)
       $stmt = $link->prepare( $query );
       $stmt->bind_param( 'i', $personID );
       if ( !$stmt->execute() )
-        throw new RuntimeException( 'Permits delete failed: ' . $stmt->error );
+        throw new RuntimeException( 'Permits delete failed: errno ' . $stmt->errno );
       $stmt->close();
 
       $query  = "INSERT INTO permits " .
@@ -470,7 +477,7 @@ function do_update($link)
       {
         $stmt->bind_param( 'ii', $instrumentID, $personID );
         if ( !$stmt->execute() )
-          throw new RuntimeException( 'Permits insert failed: ' . $stmt->error );
+          throw new RuntimeException( 'Permits insert failed: errno ' . $stmt->errno );
       }
       $stmt->close();
 
@@ -483,7 +490,7 @@ function do_update($link)
       );
       $post_stmt->bind_param( 'i', $personID );
       if ( !$post_stmt->execute() )
-        throw new RuntimeException( 'Post-update snapshot query failed: ' . $post_stmt->error );
+        throw new RuntimeException( 'Post-update snapshot query failed: errno ' . $post_stmt->errno );
       $post_result   = $post_stmt->get_result();
       $post_snapshot = $post_result->fetch_assoc();
       $post_result->close();
@@ -499,7 +506,7 @@ function do_update($link)
       // Write escalation audit row first if a clamp occurred.
       if ( $escalation_notes !== null )
       {
-        $ok = write_audit_row( $link, $personID, $user_email, $user_name, 'ESCALATION_REJECTED', null, null, $escalation_notes );
+        $ok = write_audit_row( $link, $personID, $user_email, $user_name, 'ESCALATION_REJECTED', null, null, $escalation_notes, $actor );
         if ( !$ok )
           throw new RuntimeException( 'Audit insert failed for ESCALATION_REJECTED, personID ' . $personID );
       }
@@ -516,7 +523,7 @@ function do_update($link)
         else
           $audit_action = 'UPDATE';
 
-        $ok = write_audit_row( $link, $personID, $user_email, $user_name, $audit_action, $diff['old'], $diff['new'] );
+        $ok = write_audit_row( $link, $personID, $user_email, $user_name, $audit_action, $diff['old'], $diff['new'], null, $actor );
         if ( !$ok )
           throw new RuntimeException( 'Audit insert failed for ' . $audit_action . ', personID ' . $personID );
       }
@@ -629,7 +636,7 @@ function do_create($link)
     try
     {
       if ( !$stmt->execute() )
-        throw new RuntimeException( 'Create failed: ' . $stmt->error );
+        throw new RuntimeException( 'Create failed: errno ' . $stmt->errno );
       $new = $stmt->insert_id;
       $stmt->close();
 

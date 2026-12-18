@@ -35,7 +35,7 @@ $saved = save_with_account_audit( $link, function () use ( $link, $userid, $code
      WHERE personID = ? AND password = ? AND account_enabled = 1 FOR UPDATE'
   );
   if ( !$stmt || !$stmt->bind_param( 'is', $userid, $code ) || !$stmt->execute() )
-    throw new RuntimeException( 'Account activation lookup failed' );
+    throw new RuntimeException( 'Account activation lookup failed', audit_errno( $link, $stmt ) );
   $result = $stmt->get_result();
   $row = $result ? $result->fetch_assoc() : null;
   $stmt->close();
@@ -49,7 +49,7 @@ $saved = save_with_account_audit( $link, function () use ( $link, $userid, $code
 
   $stmt = $link->prepare( 'UPDATE people SET activated = 1 WHERE personID = ? AND activated = 0' );
   if ( !$stmt || !$stmt->bind_param( 'i', $userid ) || !$stmt->execute() || $stmt->affected_rows !== 1 )
-    throw new RuntimeException( 'Account activation failed' );
+    throw new RuntimeException( 'Account activation failed', audit_errno( $link, $stmt ) );
   $stmt->close();
 
   $actor = [ 'personID' => null, 'email' => null, 'name' => 'Email activation' ];
