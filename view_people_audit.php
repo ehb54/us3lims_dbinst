@@ -800,7 +800,7 @@ HTML;
 // ---------------------------------------------------------------------------
 
 $page_title = 'User Audit Log';
-$css = 'css/view_people_audit.css?v=4f923d1bd36d';
+$css = 'css/view_people_audit.css';
 include 'header.php';
 ?>
 

@@ -181,7 +181,7 @@ include 'db.php';
 // Start displaying page
 $has_requests = ! empty( $_SESSION['request'] );
 $page_title = $has_requests ? 'Choose an analysis method' : 'Queue setup';
-$css = 'css/queue_setup.css?v=524ac2f03a99';
+$css = 'css/queue_setup.css';
 include 'header.php';
 
 ?>

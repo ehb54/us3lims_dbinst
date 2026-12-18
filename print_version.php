@@ -6,10 +6,15 @@
  *
  */
 include_once 'checkinstance.php';
+include_once 'lib/asset_url.php';
 
 $page_title   = $_SESSION['print_title'];
 $page_content = $_SESSION['print_text'];
 
+$utilities_css = asset_url( '/common/css/utilities.css' );
+$main_print_css = asset_url( 'css/main_print.css' );
+$print_version_css = asset_url( 'css/print_version.css' );
+$sorttable_js = asset_url( 'js/sorttable.js' );
 echo<<<HTML
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
     "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
@@ -41,10 +46,10 @@ Released      : 3/1/2010
   <meta name="description" content="$site_desc" />
   <meta name="robots" content="index, nofollow" />
   <link rel="shortcut icon" href="images/favicon.ico" />
-  <link href="/common/css/utilities.css" rel="stylesheet" type="text/css" />
-  <link href="css/main_print.css?v=4067b028a30b" rel="stylesheet" type="text/css" />
-  <link href="css/print_version.css" rel="stylesheet" type="text/css" />
-  <script src="js/sorttable.js" type="text/javascript"></script>
+  <link href="$utilities_css" rel="stylesheet" type="text/css" />
+  <link href="$main_print_css" rel="stylesheet" type="text/css" />
+  <link href="$print_version_css" rel="stylesheet" type="text/css" />
+  <script src="$sorttable_js" type="text/javascript"></script>
 
 HTML;
 
