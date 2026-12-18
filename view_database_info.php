@@ -30,11 +30,11 @@ if ( preg_match( "/novalocal/", $hostaddr ) )
 
 // Start displaying page
 $page_title = "Database Login Info";
-$css = 'css/view_database_info.css?v=02eff082ef44';
+$css = 'css/view_database_info.css';
 include 'header.php';
 ?>
 <!-- Begin page content -->
-<script src="./js/copyButton.js"></script>
+<script src="<?php echo asset_url( 'js/copyButton.js' ); ?>"></script>
 <div id='content' class='reading-page'>
 
   <h1 class="title">Database Login Info</h1>

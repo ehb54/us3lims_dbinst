@@ -114,7 +114,7 @@ if ( isset( $_POST['next'] ) )
 
 // Start displaying page
 $page_title = "Queue Setup (part 1)";
-$css = 'css/queue_setup.css?v=524ac2f03a99';
+$css = 'css/queue_setup.css';
 include 'header.php';
 include 'lib/motd.php';
 
@@ -162,6 +162,7 @@ HTML;
 //$this_url = "https://$org_site/queue_setup_1.php";
 //$this_url = "{$_SERVER['PHP_SELF']}#title" method="post">
 //  <form action="$this_url#title" method="post">
+$selectallcells_js = asset_url( 'js/queue_setup_1_selectallcells.js' );
 echo <<<HTML
   <form action="{$_SERVER['PHP_SELF']}#title" method="post">
     <fieldset>
@@ -173,7 +174,7 @@ echo <<<HTML
 
 <button  type="button" class='onclick-selectAllCells'>Select all cells</button>
 
-        <script src='js/queue_setup_1_selectallcells.js' type='text/javascript'></script>
+        <script src='$selectallcells_js' type='text/javascript'></script>
 
     </fieldset>
 

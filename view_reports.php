@@ -24,7 +24,7 @@ ini_set('display_errors', 'On');
 
 // Start displaying page
 $page_title = "View Reports";
-$css = 'css/reports.css?v=5855cc374ffa';
+$css = 'css/reports.css';
 $js  = 'js/reports.js';
 include 'header.php';
 
@@ -46,6 +46,7 @@ if ( isset( $_POST['change_cell'] ) )
    $triple_list = tripleList( $link, $reportID );
    $combo_info  = combo_info( $link, $reportID );
 
+  $change_handlers_js = asset_url( 'js/reports_install_change_handlers.js' );
   $text =<<<HTML
   <div id='personID'>$person_info</div>
   <div id='report_content'>
@@ -54,7 +55,7 @@ if ( isset( $_POST['change_cell'] ) )
     <div id='combos'>$combo_info</div>
   </div>
 
-  <script src='js/reports_install_change_handlers.js' type='text/javascript'></script>
+  <script src='$change_handlers_js' type='text/javascript'></script>
 HTML;
 }
 
@@ -103,6 +104,7 @@ else
       $combo_info  = combo_info( $link, $reportID );
   }
 
+  $change_handlers_js = asset_url( 'js/reports_install_change_handlers.js' );
   $text =<<<HTML
   <div id='personID'>$person_info</div>
   <div id='report_content'>
@@ -111,7 +113,7 @@ else
     <div id='combos'>$combo_info</div>
   </div>
 
-  <script src='js/reports_install_change_handlers.js' type='text/javascript'></script>
+  <script src='$change_handlers_js' type='text/javascript'></script>
 HTML;
 }
 
