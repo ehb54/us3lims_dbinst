@@ -22,7 +22,7 @@ function require_cluster_dispatch_ready()
   }
   if ( ! $glink )
   {
-    error_log( 'pool submission refused: the gfac database could not be reached' );
+    error_log( 'pool submission refused: the job-tracking database could not be reached' );
     return false;
   }
   $problems = dispatch_schema_problems( $glink, $globaldbname, dispatch_gfac_tables() );

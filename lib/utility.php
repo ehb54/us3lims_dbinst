@@ -499,7 +499,7 @@ catch ( mysqli_sql_exception $e )
   $gfac_link = false;
 }
 if ( ! $gfac_link )
-  error_log( "lib/utility.php: cannot connect to the gfac database; cluster health is unavailable" );
+  error_log( "lib/utility.php: cannot connect to the job-tracking database; cluster health is unavailable" );
 
 // Maximum age of cron-generated cluster health records, in seconds.
 // Defaults to 1800, two 12-minute cron runs with slow probes; a nonpositive
@@ -547,7 +547,7 @@ while ( $result && list( $cluster, $running, $queued, $status, $age ) = mysqli_f
 // same way rather than leaving it selectable on a constructor default -- except
 // a metascheduler pool, which has no probe of its own by design (exempted
 // above) and gets its own status derived from its members, below, instead.
-mark_clusters_without_status( $clusters, $have_row, $gfac_link ? '' : 'the gfac database is unreachable',
+mark_clusters_without_status( $clusters, $have_row, $gfac_link ? '' : 'the job-tracking database is unreachable',
                                $global_cluster_details );
 resolve_pool_statuses( $clusters, $global_cluster_details );
 
