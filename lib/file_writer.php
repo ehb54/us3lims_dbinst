@@ -252,6 +252,22 @@ abstract class File_writer
                 $xml->writeAttribute( 'density', $dataset['density'] );
                 $xml->writeAttribute( 'viscosity', $dataset['viscosity'] );
                 $xml->writeAttribute( 'manual', $dataset['manual'] );
+                foreach ( $dataset['cosedcomponents'] ?? array() as $cosed )
+                {
+                  $xml->startElement( 'cosedcomponent' );
+                    $xml->writeAttribute( 'id',      (string)( $cosed['id']      ?? '' ) );
+                    if ( isset( $cosed['guid'] ) && $cosed['guid'] !== '' )
+                      $xml->writeAttribute( 'guid',  (string)$cosed['guid'] );
+                    $xml->writeAttribute( 'name',    (string)( $cosed['name']    ?? '' ) );
+                    $xml->writeAttribute( 'conc',    (string)( $cosed['conc']    ?? '' ) );
+                    $xml->writeAttribute( 's',       (string)( $cosed['s']       ?? '' ) );
+                    $xml->writeAttribute( 'D',       (string)( $cosed['D']       ?? '' ) );
+                    $xml->writeAttribute( 'dens',    (string)( $cosed['dens']    ?? '' ) );
+                    $xml->writeAttribute( 'visc',    (string)( $cosed['visc']    ?? '' ) );
+                    $xml->writeAttribute( 'vbar',    (string)( $cosed['vbar']    ?? '' ) );
+                    $xml->writeAttribute( 'overlay', (string)( $cosed['overlay'] ?? '0' ) );
+                  $xml->endElement(); // cosedcomponent
+                }
               $xml->endElement(); // buffer
               foreach( $dataset['analytes'] as $analyte )
               {
