@@ -85,13 +85,13 @@ function create_table( $mysqli_con )
 
   $table = <<<HTML
   <form action="{$_SERVER['PHP_SELF']}" method="post" >
-  <table cellspacing='0' cellpadding='7' class='style1 sortable w-95p' id='fixed' >
+  <table cellspacing='0' cellpadding='7' class='style1 sortable project-list w-95p' id='fixed' >
     <thead>
       <tr>
-          <th class='w-15p'>Description</th>
-          <th class='w-70p'>Goals</th>
+          <th>Description</th>
+          <th>Goals</th>
           <th class='w-11p'>Status</th>
-          <th class='w-12p'>Last Updated</th>
+          <th>Last Updated</th>
       </tr>
     </thead>
 

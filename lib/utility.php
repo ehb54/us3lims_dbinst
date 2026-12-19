@@ -467,6 +467,17 @@ class cluster_info
    }
 }
 
+// The cluster lists and checks below and in the pages read $_SESSION['clusterAuth'];
+// bring it up to date with the people row first, so a change on Edit Users needs
+// no new login. Most callers include db.php before this file; for the few that
+// don't (show_clusters.php), open it here instead of at "Reset default db" below,
+// which then reuses this $link. When the row can't be read, the session keeps
+// its old list for display, and cluster_auth_unavailable() stops a submission.
+include_once __DIR__ . '/cluster_auth.php';
+if ( PHP_SAPI !== 'cli' && isset( $_SESSION[ 'loginID' ] ) && ! ( ( $link ?? null ) instanceof mysqli ) )
+  include "db.php";
+$GLOBALS[ 'cluster_auth_refresh_failed' ] = ( refresh_session_cluster_auth( $link ?? null ) === false );
+
 if ( !isset( $clusters ) || !is_array( $clusters ) || count( $clusters ) == 0 ) {
     // Normalize to an empty array: the health loop below counts and indexes
     // $clusters, which is a TypeError on PHP 8 when it is unset or not an array.
@@ -603,6 +614,30 @@ function cluster_is_authorized( $shortname )
           && in_array( $shortname, $_SESSION[ 'clusterAuth' ] );
 }
 
+// Must a submission to $shortname stop because this request could not read the
+// account's current cluster authorizations (lib/cluster_auth.php)? The list in
+// the session is then the one from an earlier page and may name a cluster that
+// has since been removed. The host's own 'localhost' node needs no
+// authorization (cluster_is_authorized()), and on the command line the
+// session's list is the one gridctl's submitone.php just read from the row, so
+// neither stops here.
+function cluster_auth_unavailable( $shortname )
+{
+   global $global_cluster_details;
+
+   if ( empty( $GLOBALS[ 'cluster_auth_refresh_failed' ] ) )
+     return false;
+
+   return ! remote_exec::localhost_flag( $global_cluster_details[ $shortname ][ 'localhost' ] ?? false );
+}
+
+// The message for cluster_auth_unavailable(), as HTML.
+function cluster_auth_unavailable_message()
+{
+   return "<b>This account's cluster authorizations could not be read just now, so nothing was submitted.</b><br/>"
+        . "Please try again in a moment. If this keeps happening, let your administrator know.";
+}
+
 // Is $shortname a metascheduler pool that is switched off and that this account may use?
 function cluster_is_disabled_pool( $shortname )
 {
@@ -621,6 +656,21 @@ function cluster_is_disabled_pool( $shortname )
 // pages that submit call this straight after reading $_POST['cluster'].
 function require_authorized_cluster( $shortname )
 {
+   if ( cluster_auth_unavailable( $shortname ) )
+   {
+     error_log( "lib/utility.php: session for "
+                . ( $_SESSION[ 'email' ] ?? 'unknown' )
+                . " chose cluster '" . (string) $shortname . "'; not saved: the account's cluster authorizations could not be read" );
+     include 'header.php';
+     echo "<div id='content'>\n"
+        . "<h3>Cluster not available</h3>\n"
+        . "<p class='red'>" . cluster_auth_unavailable_message() . "</p>\n"
+        . "</div>\n";
+     global $common_dir;
+     include $common_dir . 'footer.php';
+     exit();
+   }
+
    if ( cluster_is_authorized( $shortname ) )
      return;
 
@@ -678,11 +728,12 @@ function showClusters()
          count($_SESSION['clusterAuth']) > 0) )
   {
     $text .= <<<HTML
-    <table>
+    <div class='table-scroll'><table>
     <tr><th>Cluster</th><th>Status</th><th>Queue Name</th> <th>Running / Queued</th> <th>Likely Run Wait</th></tr>
 
 HTML;
 
+    $visible_rows = 0;
     $checked  = " checked='checked'";      // check the first one
     $gamcnms  = "";
     $ngamc    = 0;
@@ -694,7 +745,9 @@ HTML;
         $disabled = ( $cluster->status == 'down' ) ? " disabled='disabled'" : "";
         $disabled = ( $cluster->status == 'draining' ) ? " disabled='disabled'" : $disabled;
         $clload   = "<td>n/a</td>";
-	$clstat   = "<td>$cluster->status</td>";
+        $health = htmlspecialchars( (string) $cluster->status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+        $status_label = "<span class='cluster-status $health'>$health</span>";
+        $clstat   = "<td>$status_label</td>";
 
         // Color-code entry based on status and queue counts
         if ( $cluster->status != 'down'  &&  $cluster->status != 'draining' )
@@ -704,8 +757,8 @@ HTML;
           // reports it too, for a different reason -- cluster_warn_tooltip()
           // tells them apart.
           $clstat   = ( $cluster->status == 'warn' )
-                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$cluster->status</td>"
-                    : "<td class='text-green'>$cluster->status</td>";
+                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$status_label</td>"
+                    : "<td class='text-green'>$status_label</td>";
           $cque     = $cluster->queued;
           $crun     = $cluster->running;
   
@@ -717,31 +770,32 @@ HTML;
           {
             $qrrat     = (int)( ( $crun * 100 ) / $cque );
             if ( $qrrat < 80 )
-              $clload     = "<td width=70 BGCOLOR='red'>long</td>";
+              $clload     = "<td class='wait-long'>long</td>";
             else if ( $qrrat > 120 )
-              $clload     = "<td width=70 BGCOLOR='green'>short</td>";
+              $clload     = "<td class='wait-short'>short</td>";
             else
-              $clload     = "<td width=70 BGCOLOR='yellow'>medium</td>";
+              $clload     = "<td class='wait-medium'>medium</td>";
           }
 
           else if ( $cque == 0 )
-            $clload     = "<td BGCOLOR='green'>short</td>";
+            $clload     = "<td class='wait-short'>short</td>";
 
           else
-            $clload     = "<td BGCOLOR='red'>long</td>";
+            $clload     = "<td class='wait-long'>long</td>";
           }
         }
   
         else if ( $cluster->status == 'down' )
         {
-          $clstat   = "<td class='text-red'>$cluster->status</td>";
+          $clstat   = "<td class='text-red'>$status_label</td>";
         }
   
         else if ( $cluster->status == 'draining' )
         {
-          $clstat   = "<td class='text-darkviolet'>$cluster->status</td>";
+          $clstat   = "<td class='text-darkviolet'>$status_label</td>";
         }
 
+        ++$visible_rows;
         $clname = $cluster->name;
         if ( preg_match( '/-gamc/', $cluster->short_name ) )
         {  // Keep track of "-gamc" type names
@@ -764,6 +818,8 @@ HTML;
            $checked = "";
       }
     }
+    if ( $visible_rows === 0 )
+      $text .= "<tr><td colspan='5'>No clusters are listed for this account.</td></tr>";
     $mctext = "";
     if ( $ngamc > 0 )
     {  // Add note about choosing "-gamc" cluster
@@ -775,7 +831,7 @@ HTML;
 
     $text .= <<<HTML
     $mctext
-    </table>
+    </table></div>
 
 HTML;
   }
@@ -806,7 +862,8 @@ function tigre( $force_pmg = false )
   if ( $_SESSION['userlevel'] < 2 )
     return( "" );
 
-  $text = "    <fieldset class='mt-1em' id='clusters'>\n" .
+  $fieldset_id = $force_pmg ? 'parallel-clusters' : 'clusters';
+  $text = "    <fieldset class='mt-1em cluster-options' id='$fieldset_id'>\n" .
           "      <legend>Select Cluster</legend>\n";
 
   ## do we have mgroupcount && mc_iterations > 1?
@@ -828,7 +885,7 @@ function tigre( $force_pmg = false )
          count($_SESSION['clusterAuth']) > 0) )
   {
     $text .= <<<HTML
-    <table>
+    <div class='table-scroll'><table>
     <tr><th>Cluster</th><th>Status</th><th>Queue Name</th> <th>Running / Queued</th> <th>Likely Run Wait</th></tr>
 
 HTML;
@@ -882,7 +939,9 @@ HTML;
         $disabled = ( $cluster->status == 'down' ) ? " disabled='disabled'" : "";
         $disabled = ( $cluster->status == 'draining' ) ? " disabled='disabled'" : $disabled;
         $clload   = "<td>n/a</td>";
-        $clstat   = "<td>$cluster->status</td>";
+        $health = htmlspecialchars( (string) $cluster->status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+        $status_label = "<span class='cluster-status $health'>$health</span>";
+        $clstat   = "<td>$status_label</td>";
 
         // Color-code entry based on status and queue counts
         if ( $cluster->status != 'down'  &&  $cluster->status != 'draining' )
@@ -892,8 +951,8 @@ HTML;
           // reports it too, for a different reason -- cluster_warn_tooltip()
           // tells them apart.
           $clstat   = ( $cluster->status == 'warn' )
-                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$cluster->status</td>"
-                    : "<td class='text-green'>$cluster->status</td>";
+                    ? "<td class='text-darkorange' title='" . cluster_warn_tooltip( $cluster->short_name, $global_cluster_details ) . "'>$status_label</td>"
+                    : "<td class='text-green'>$status_label</td>";
           $cque     = $cluster->queued;
           $crun     = $cluster->running;
   
@@ -905,29 +964,29 @@ HTML;
           {
             $qrrat     = (int)( ( $crun * 100 ) / $cque );
             if ( $qrrat < 80 )
-              $clload     = "<td width=70 BGCOLOR='red'>long</td>";
+              $clload     = "<td class='wait-long'>long</td>";
             else if ( $qrrat > 120 )
-              $clload     = "<td width=70 BGCOLOR='green'>short</td>";
+              $clload     = "<td class='wait-short'>short</td>";
             else
-              $clload     = "<td width=70 BGCOLOR='yellow'>medium</td>";
+              $clload     = "<td class='wait-medium'>medium</td>";
           }
 
           else if ( $cque == 0 )
-            $clload     = "<td BGCOLOR='green'>short</td>";
+            $clload     = "<td class='wait-short'>short</td>";
 
           else
-            $clload     = "<td BGCOLOR='red'>long</td>";
+            $clload     = "<td class='wait-long'>long</td>";
           }
         }
   
         else if ( $cluster->status == 'down' )
         {
-          $clstat   = "<td class='text-red'>$cluster->status</td>";
+          $clstat   = "<td class='text-red'>$status_label</td>";
         }
   
         else if ( $cluster->status == 'draining' )
         {
-          $clstat   = "<td class='text-darkviolet'>$cluster->status</td>";
+          $clstat   = "<td class='text-darkviolet'>$status_label</td>";
         }
 
         $clname = $cluster->name;
@@ -962,8 +1021,8 @@ HTML;
 ##    }
     $text .= <<<HTML
     $mctext
-    </table>
-    <p><input class='submit' type='submit' name='TIGRE' value='Submit'/></p>
+    </table></div>
+    <p><input class='submit action-primary' type='submit' name='TIGRE' value='Submit'/></p>
 
 HTML;
   }

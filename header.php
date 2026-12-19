@@ -12,16 +12,19 @@ $title_devel = '';
 if ( preg_match( "/_devel/", $class_dir ) )
    $title_devel = '&nbsp;&nbsp;[Development]';
 
-$common_css = '/common/css/common.css';
-$common_css_file = $common_dir . 'css/common.css';
-$common_css_hash = is_readable( $common_css_file ) ? @hash_file( 'sha256', $common_css_file ) : false;
-if ( $common_css_hash !== false )
-  $common_css .= '?v=' . substr( $common_css_hash, 0, 12 );
+include_once __DIR__ . '/lib/asset_url.php';
+$utilities_css = asset_url( '/common/css/utilities.css', $common_dir );
+$common_css    = asset_url( '/common/css/common.css', $common_dir );
+$main_js       = asset_url( 'js/main.js', $common_dir );
+$jquery_js     = asset_url( 'js/jquery.js', $common_dir );
+$jquery_ui_js  = asset_url( 'js/jquery-ui.js', $common_dir );
+$slider_css    = asset_url( 'css/slider.css', $common_dir );
+
+if ( ! defined( 'USLIMS_PROGRESS_DOCUMENT_STARTED' ) )
+  echo '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"'
+     . ' "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">' . "\n";
 
 echo<<<HTML
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
-    "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
 <!--
 Description   : Website designed and implemented by Dan Zollars 
@@ -52,11 +55,12 @@ Released      : 6/30/2011
   <meta name="robots" content="index, follow" />
   <meta name="verify-v1" content="+TIfXSnY08mlIGLtDJVkQxTV4kDYMoWu2GLfWLI7VBE=" />
   <link rel="shortcut icon" href="images/favicon.ico" />
+  <link href="$utilities_css" rel="stylesheet" type="text/css" />
   <link href="$common_css" rel="stylesheet" type="text/css" />
-  <script src="js/main.js" type="text/javascript"></script>
-  <script type='text/javascript' src='js/jquery.js'></script>
-  <script type='text/javascript' src='js/jquery-ui.js'></script>
-  <link rel='stylesheet' type='text/css' href='css/slider.css' />
+  <script src="$main_js" type="text/javascript"></script>
+  <script type='text/javascript' src='$jquery_js'></script>
+  <script type='text/javascript' src='$jquery_ui_js'></script>
+  <link rel='stylesheet' type='text/css' href='$slider_css' />
 
 HTML;
 
@@ -64,14 +68,14 @@ if ( isset( $css ) )
 {
   $css_files = explode(",", $css);
   foreach ($css_files as $css_file)
-    echo "  <link rel='stylesheet' type='text/css' href='$css_file' />\n";
+    echo "  <link rel='stylesheet' type='text/css' href='" . asset_url( $css_file, $common_dir ) . "' />\n";
 }
 
 if ( isset( $js ) )
 {
   $javascripts = explode(",", $js);
   foreach ($javascripts as $javascript)
-    echo "  <script src='$javascript' type='text/javascript'></script>\n";
+    echo "  <script src='" . asset_url( $javascript, $common_dir ) . "' type='text/javascript'></script>\n";
 }
 
 echo<<<HTML

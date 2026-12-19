@@ -77,6 +77,7 @@ if ( isset($_POST['TIGRE']) )
     // The select list is filtered for display only, so the posted name is
     // checked here before it reaches the session or a submission.
     require_authorized_cluster( $cluster_shortname );
+    $cluster_authorized = $cluster_shortname;
     if ( preg_match( "/alamo/", $gwhostid )  &&  $cluster_shortname == 'alamo' )
     {  // alamo-to-alamo uses alamo-local as cluster
       $cluster_shortname = 'alamo-local';
@@ -84,6 +85,8 @@ if ( isset($_POST['TIGRE']) )
     $_SESSION['cluster']              = array();
     $_SESSION['cluster']['name']      = $cluster_name;
     $_SESSION['cluster']['shortname'] = $cluster_shortname;
+    // The name checked above; lib/require_cluster.php checks it again at submit.
+    $_SESSION['cluster']['authorizedShortname'] = $cluster_authorized;
     if ( $cluster_shortname == 'jacinto' )
     {
       if ( isset($_SESSION['separate_datasets']) )

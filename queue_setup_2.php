@@ -118,7 +118,7 @@ else   // no, gathering info from here
 
 // Start displaying page
 $page_title = "Queue Setup (part 2)";
-$css = 'css/queue_setup.css?v=524ac2f03a99';
+$css = 'css/queue_setup.css';
 include 'header.php';
 
 ?>
@@ -235,13 +235,13 @@ echo <<<HTML
        Alternatively, you may make individual manual selections.
 
        <table cellspacing='0' cellpadding='3px'>
-       <tr><td><label>
+       <tr><td><label class='field-pair'>
                <input type='radio' name='edit_select_type'
                       value='autoedits'$edauto_checked
                       class='onclick-form-submit' >
                  Use latest edits and noises
                </label></td></tr>
-       <tr><td><label>
+       <tr><td><label class='field-pair'>
                <input type='radio' name='edit_select_type'
                       value='manualedits'$edmanu_checked
                       class='onclick-form-submit' >
@@ -291,7 +291,7 @@ echo <<<HTML
 
     $out_text
 
-  <input type="submit" name='save' value="Save Queue Information"/>
+  <input type="submit" class='action-primary' name='save' value="Save Queue Information"/>
   </form></div>
 
 HTML;

@@ -1,5 +1,6 @@
 <?php
 include 'checkinstance.php';
+include_once 'lib/asset_url.php';
 
 // Are we authorized to view this page?
 if ( !isset($_SESSION['id']) )
@@ -69,12 +70,14 @@ function do_getInfo( $link, $type, $experimentID, $triple )
   // Now the content
   $content = get_document_content( $link, $type, $experimentID, $triple );
 
+  $reports_css = asset_url( 'css/reports.css' );
+  $main_js = asset_url( 'js/main.js' );
   echo <<<HTML
 <html>
 <head>
   <title>US Lims Database - $ptype Detail</title>
-  <link rel="stylesheet" type="text/css" href="css/reports.css?v=5855cc374ffa" />
-  <script src="js/main.js" type="text/javascript"></script>
+  <link rel="stylesheet" type="text/css" href="$reports_css" />
+  <script src="$main_js" type="text/javascript"></script>
 </head>
 
 <body>

@@ -54,8 +54,8 @@ function handle_mode(item) {
     mode = item.id;
   }
 
-  document.getElementById('sf_view').classList.remove('active');
-  document.getElementById('sf_new').classList.remove('active');
+  element_view.setAttribute('aria-pressed', String(item === element_view));
+  element_new.setAttribute('aria-pressed', String(item === element_new));
   document.getElementById('sf_edit_item').classList.remove('active');
   document.getElementById('sf_sel_class').classList.remove('active');
   document.getElementById('sf_sel_subclass').classList.remove('active');
@@ -93,7 +93,6 @@ function handle_mode(item) {
 }
 
 function set_new_mode() {
-  document.getElementById('sf_new').classList.add('active');
   document.getElementById('sf_browse').classList.add('active');
   document.getElementById('sf_sel_class').classList.add('active');
   document.getElementById('sf_sel_subclass').classList.add('active');
@@ -118,7 +117,6 @@ function set_new_mode() {
 
 function set_view_mode() {
   document.getElementById('sf_edit_item').classList.add('active');
-  document.getElementById('sf_view').classList.add('active');
   document.getElementById('sf_txt_class').classList.add('active');
   document.getElementById('sf_txt_subclass').classList.add('active');
   document.getElementById('sf_save').classList.add('active');

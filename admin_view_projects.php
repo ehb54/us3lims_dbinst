@@ -100,7 +100,8 @@ function person_project_select( $link, $select_name, $current_ID = NULL )
   if ( mysqli_num_rows( $result ) == 0 ) return "";
 
   $text = "<form action='{$_SERVER['PHP_SELF']}' method='post'>\n" .
-          "  <select name='$select_name' size='1' class='onchange-form-submit' >\n" .
+          "  <label class='field-label' for='$select_name'>Investigator</label>\n" .
+          "  <select id='$select_name' name='$select_name' size='1' class='onchange-form-submit' >\n" .
           "    <option value='-1'>Please select...</option>\n";
   while ( list( $personID, $lname, $fname ) = mysqli_fetch_array( $result ) )
   {

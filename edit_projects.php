@@ -553,7 +553,7 @@ echo<<<HTML
       </tr>
     </thead>
     <tfoot>
-      <tr><td colspan='2'>Jump to: $nav_listbox
+      <tr><td colspan='2'><label class='field-pair'>Jump to: $nav_listbox</label>
                           <input type='submit' name='prior' value='&lt;' />
                           <input type='submit' name='next' value='&gt;' />
                           <input type='hidden' name='operationID' value='{$GLOBALS['new_operation_id']}' />

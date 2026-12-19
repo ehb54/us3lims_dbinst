@@ -21,7 +21,7 @@ include 'db.php';
 
 // Start displaying page
 $page_title = "Orphans";
-$css = 'css/admin.css?v=e6a4f6120f2b';
+$css = 'css/admin.css';
 $text = "";
 include 'header.php';
 ?>
