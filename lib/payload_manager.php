@@ -257,8 +257,9 @@ abstract class Payload_manager
       $manual      = 0;
       $smanual     = 0;
       $description = '';
+      $bufferID    = 0;
       // language=MariaDB
-      $query  = "SELECT viscosity, density, description, compressibility, manual " .
+      $query  = "SELECT buffer.bufferID, viscosity, density, description, compressibility, manual " .
                 "FROM rawData, solutionBuffer, buffer " .
                 "WHERE rawData.rawDataID = ? " .
                 "AND rawData.solutionID = solutionBuffer.solutionID " .
@@ -269,7 +270,7 @@ abstract class Payload_manager
       $result = $stmt->get_result()
                 or die( "Query failed : $query<br />$rawDataID<br />" . $stmt->error );
       if ( mysqli_num_rows ( $result ) > 0 )
-        list( $viscosity, $density, $description, $compress, $manual ) = mysqli_fetch_array( $result ); // should be 1
+        list( $bufferID, $viscosity, $density, $description, $compress, $manual ) = mysqli_fetch_array( $result ); // should be 1
 
 
       $result->close();
@@ -278,6 +279,59 @@ abstract class Payload_manager
       // Turn on 'manual' flag where '  [M]' is present in buffer description
       str_replace( '  [M]', '', $description, $smanual );
       $manual      = ( $smanual != 0 ) ? $smanual : $manual;
+
+      // Fetch co-sedimenting buffer components when present
+      $cosedcomponents = array();
+      $bufferID        = (int)$bufferID;
+      if ( $bufferID > 0 )
+      {
+        // language=MariaDB
+        $query = "SELECT cosedComponentID, cosedComponentGUID, name, concentration, s_value, d_value, density, viscosity, overlaying, vbar " .
+                 "FROM buffercosedLink WHERE bufferID = ? ORDER BY name";
+        $stmt          = false;
+        $missing_table = false;
+        try
+        {
+          $stmt = mysqli_prepare( $link, $query );
+        }
+        catch ( mysqli_sql_exception $e )
+        {
+          if ( (int)$e->getCode() === 1146 )
+            $missing_table = true;
+          else
+            throw $e;
+        }
+        if ( $stmt === false )
+        {
+          // Tolerate databases that have not yet migrated the buffercosedLink table (ER_NO_SUCH_TABLE = 1146)
+          if ( ! $missing_table && mysqli_errno( $link ) !== 1146 )
+            die( "Query failed : $query<br />$bufferID<br />" . mysqli_error( $link ) );
+        }
+        else
+        {
+          $stmt->bind_param( "i", $bufferID );
+          $stmt->execute();
+          $result = $stmt->get_result()
+                    or die( "Query failed : $query<br />$bufferID<br />" . $stmt->error );
+          while ( list( $id, $guid, $name, $conc, $s, $D, $dens, $visc, $overlay, $vbar ) = mysqli_fetch_array( $result ) )
+          {
+            $cosedcomponents[] = array(
+              'id'      => $id,
+              'guid'    => $guid,
+              'name'    => $name,
+              'conc'    => $conc,
+              's'       => $s,
+              'D'       => $D,
+              'dens'    => $dens,
+              'visc'    => $visc,
+              'vbar'    => $vbar,
+              'overlay' => $overlay,
+            );
+          }
+          $result->close();
+          $stmt->close();
+        }
+      }
 
 
       // Save the simulation parameters looked up in the db
@@ -292,6 +346,7 @@ abstract class Payload_manager
       $params['compress']     = $compress;
       $params['manual' ]      = $manual;
       $params['analytes']     = $analytes;
+      $params['cosedcomponents'] = $cosedcomponents;
       $params['speedsteps']   = $speedsteps;
       $params['rawDataID']    = $rawDataID;
       $params['experimentID'] = $experID;
