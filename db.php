@@ -15,6 +15,9 @@ if ( ! isset( $link ) || ! ( $link instanceof mysqli ) )
 {
    $link = mysqli_connect($dbhost, $dbusername, $dbpasswd, $dbname) or die("Could not connect to $dbname on database server.");
 }
+## Rows this page writes record the signed-in person and the page, for the row-version triggers
+require_once __DIR__ . '/lib/coordinated_writes.php';
+attribute_page_writes( $link );
 if (!function_exists('mysqli_prep_query'))
 {
     function mysqli_prep_query($link, $sql, $typeDef = false, $params = false, $asGenerator = false) {

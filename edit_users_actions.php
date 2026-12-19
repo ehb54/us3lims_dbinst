@@ -123,19 +123,16 @@ function audit_diff( $old_row, $new_row )
   return [ 'old' => $old_diff, 'new' => $new_diff ];
 }
 
-// Makes sure people_audit has its created_at_utc column, adding it on a host the upgrade has not
-// reached yet. Called before a save's transaction: ALTER TABLE commits implicitly, so inside one
-// it would commit the user change before the audit row is written. False when the column is
-// missing and this account cannot add it; the save is then refused rather than written unflagged.
+// Whether people_audit has its created_at_utc column, which uslims_upgrade.php adds. A page no
+// longer adds it: schema changes belong to the upgrade, which stops every writer first. False
+// when it is missing; the save is then refused rather than written unflagged.
 function ensure_audit_flag_column( $link )
 {
   try
   {
     $res = mysqli_query( $link, "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
                               . " AND TABLE_NAME = 'people_audit' AND COLUMN_NAME = 'created_at_utc'" );
-    if ( $res && (int) mysqli_fetch_row( $res )[ 0 ] > 0 )
-      return true;
-    return (bool) mysqli_query( $link, "ALTER TABLE people_audit ADD COLUMN IF NOT EXISTS created_at_utc TINYINT(1) NOT NULL DEFAULT 0" );
+    return $res && (int) mysqli_fetch_row( $res )[ 0 ] > 0;
   }
   catch ( mysqli_sql_exception $e )
   {
@@ -151,7 +148,7 @@ function _eu_refuse_without_audit_column( $repost_type = null )
   if ( $repost_type !== null )
     _eu_stash_repost( $repost_type, $_POST );
   $_SESSION['message'] = 'The change was not saved: the people_audit table lacks its created_at_utc column and'
-                       . ' this account cannot add it. Ask the administrator to run uslims_upgrade.php --apply.';
+                       . ' this instance has not been upgraded. Ask the administrator to run uslims_upgrade.php --apply.';
   _eu_redirect_and_exit( $_SERVER['PHP_SELF'] );
 }
 
