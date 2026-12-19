@@ -60,6 +60,7 @@ include_once 'lib/utility.php';
 include_once 'lib/payload_manager.php';
 include_once 'lib/controls.php';
 include_once 'lib/global_fit_check.php';
+include_once 'lib/cosed_check.php';
 
 // Make sure the advancement level is set
 $advanceLevel = ( isset($_SESSION['advancelevel']) )
@@ -78,6 +79,8 @@ $payload  = new Payload_2DSA( $_SESSION );
 elogrsp( __FILE__ . " after new payload" );
 $submit_refused = $_SESSION['global_fit_refusal'] ?? '';
 unset( $_SESSION['global_fit_refusal'] );
+$cosed_refused = $_SESSION['cosed_refusal'] ?? '';
+unset( $_SESSION['cosed_refusal'] );
 
 // First, let's see if the "TIGRE" button has been pressed
 if ( isset($_POST['TIGRE']) )
@@ -146,12 +149,14 @@ if ( isset($_POST['TIGRE']) )
 
   // A refused submission shows the form again with the reason
   $submit_refused = global_fit_refusal( $payload->get( 'job_parameters' ), $num_datasets, $separate_datasets );
-  if ( $submit_refused != ''  &&  $is_cli ) {
-    $cli_errors[] = $submit_refused;
+  $cosed_refused  = cosed_submission_refusal( $payload->get( 'method' ), $payload->get_array( 'dataset' ) );
+  if ( $is_cli  &&  ( $submit_refused != ''  ||  $cosed_refused != '' ) ) {
+    foreach ( array_filter( array( $submit_refused, $cosed_refused ) ) as $reason )
+      $cli_errors[] = $reason;
     return;
   }
 
-  if ( $submit_refused == '' ) {
+  if ( $submit_refused == ''  &&  $cosed_refused == '' ) {
     if ( $is_cli ) {
       $_REQUEST = [];
       $_POST    = [];
@@ -224,6 +229,7 @@ if ( isset($_SESSION['edit_select_type'])  &&
   <?php if ( $submit_refused !== '' && $advanced_review && $dataset_id > 0 )
           $submit_refused .= ' Start the analysis again to change this setting on the first dataset.';
         if ( $submit_refused !== '' ) echo "<p class='message'><b>" . htmlspecialchars( $submit_refused ) . "</b></p>\n"; ?>
+  <?php echo $payload->cosed_form_notice( $cosed_refused ); ?>
 
 <div>
 <form action="<?php echo $_SERVER['PHP_SELF']; ?>" method="post"

@@ -44,6 +44,7 @@ include_once 'db.php';
 include_once 'lib/utility.php';
 include_once 'lib/payload_manager.php';
 include_once 'lib/global_fit_check.php';
+include_once 'lib/cosed_check.php';
 include_once 'lib/HPC_analysis.php';
 include_once 'lib/file_writer.php';
 include_once 'lib/submit_result.php';
@@ -90,6 +91,18 @@ if ( $submit_refused !== '' )
     return;
   }
   $_SESSION['global_fit_refusal'] = $submit_refused;
+  header( 'Location: 2DSA_1.php' );
+  exit();
+}
+$cosed_refused = cosed_submission_refusal( $payload->get( 'method' ), $payload->get_array( 'dataset' ) );
+if ( $cosed_refused !== '' )
+{
+  if ( $is_cli )
+  {
+    $cli_errors[] = $cosed_refused;
+    return;
+  }
+  $_SESSION['cosed_refusal'] = $cosed_refused;
   header( 'Location: 2DSA_1.php' );
   exit();
 }

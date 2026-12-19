@@ -9,16 +9,66 @@
  */
 
 include_once( "db.php");
+include_once __DIR__ . '/cosed_check.php';
 
 abstract class File_writer
 {
   // Function to write job parameters for a particular analysis type
   abstract protected function writeJobParameters( $xml, $jobParameters );
 
+  // Writes a dataset's <buffer> element with its <cosedcomponent> children.
+  // Returns '' on success, or why the buffer cannot be submitted (nothing written).
+  public static function writeBufferXml( XMLWriter $xml, array $dataset ): string
+  {
+    $cosedcomponents = $dataset['cosedcomponents'] ?? array();
+    $compress        = $dataset['compress'] ?? null;
+    $error           = cosed_validate_compress( $compress, ! empty( $cosedcomponents ) );
+    if ( $error !== '' )
+      return $error;
+
+    if ( $compress === null  ||  trim( (string)$compress ) === '' )
+      $compress = '0';
+
+    $xml->startElement( 'buffer' );
+      $xml->writeAttribute( 'density',   (string)( $dataset['density']   ?? '' ) );
+      $xml->writeAttribute( 'viscosity', (string)( $dataset['viscosity'] ?? '' ) );
+      $xml->writeAttribute( 'compress',  (string)$compress );
+      $xml->writeAttribute( 'manual',    (string)( $dataset['manual']    ?? '' ) );
+      foreach ( $cosedcomponents as $cosed )
+      {
+        $xml->startElement( 'cosedcomponent' );
+          $xml->writeAttribute( 'id',      (string)( $cosed['id']      ?? '' ) );
+          if ( isset( $cosed['guid'] ) && $cosed['guid'] !== '' )
+            $xml->writeAttribute( 'guid',  (string)$cosed['guid'] );
+          $xml->writeAttribute( 'name',    (string)( $cosed['name']    ?? '' ) );
+          $xml->writeAttribute( 'conc',    (string)( $cosed['conc']    ?? '' ) );
+          $xml->writeAttribute( 's',       (string)( $cosed['s']       ?? '' ) );
+          $xml->writeAttribute( 'D',       (string)( $cosed['D']       ?? '' ) );
+          $xml->writeAttribute( 'dens',    (string)( $cosed['dens']    ?? '' ) );
+          $xml->writeAttribute( 'visc',    (string)( $cosed['visc']    ?? '' ) );
+          $xml->writeAttribute( 'vbar',    (string)( $cosed['vbar']    ?? '' ) );
+          $xml->writeAttribute( 'overlay', (string)( $cosed['overlay'] ?? '0' ) );
+        $xml->endElement(); // cosedcomponent
+      }
+    $xml->endElement(); // buffer
+
+    return '';
+  }
+
   // Takes a structured array of data created by the payload manager
   function write( $job, $HPCAnalysisRequestID )
   {
     global $link;
+
+    // The submit pages refuse these first; no job input is written for them here either
+    $refusal = cosed_submission_refusal( $job['method'] ?? '', $job['dataset'] ?? array() );
+    if ( $refusal !== '' )
+    {
+      error_log( "file_writer: $refusal" );
+      if ( PHP_SAPI === 'cli' ) $GLOBALS['cli_errors'][] = "ERROR: file_writer: $refusal";
+      return false;
+    }
+
     // Get the rest of the information we need
     $query  = "SELECT HPCAnalysisRequestGUID FROM HPCAnalysisRequest " .
               "WHERE HPCAnalysisRequestID = ? ";
@@ -248,11 +298,12 @@ abstract class File_writer
             }
 
             $xml->startElement( 'solution' );
-              $xml->startElement( 'buffer' );
-                $xml->writeAttribute( 'density', $dataset['density'] );
-                $xml->writeAttribute( 'viscosity', $dataset['viscosity'] );
-                $xml->writeAttribute( 'manual', $dataset['manual'] );
-              $xml->endElement(); // buffer
+              $buffer_error = self::writeBufferXml( $xml, $dataset );
+              if ( $buffer_error !== '' )
+              {
+                error_log( "file_writer: $buffer_error" );
+                return false;
+              }
               foreach( $dataset['analytes'] as $analyte )
               {
                 $xml->startElement( 'analyte' );

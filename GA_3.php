@@ -33,6 +33,7 @@ include 'lib/utility.php';
 include 'lib/payload_manager.php';
 include 'lib/HPC_analysis.php';
 include 'lib/file_writer.php';
+include_once 'lib/cosed_check.php';
 include_once 'lib/submit_result.php';
 include $class_dir . 'submit_slurm.php';
 include_once $class_dir . 'progress.php';
@@ -67,6 +68,18 @@ if ( $submit_stopped ) {
 // Create the payload manager and restore the data
 $payload = new Payload_GA( $_SESSION );
 $payload->restore();
+$cosed_refused = cosed_submission_refusal( $payload->get( 'method' ), $payload->get_array( 'dataset' ) );
+if ( $cosed_refused !== '' )
+{
+  if ( $is_cli )
+  {
+    $cli_errors[] = $cosed_refused;
+    return;
+  }
+  $_SESSION['cosed_refusal'] = $cosed_refused;
+  header( 'Location: GA_1.php' );
+  exit();
+}
 
 // A pool submission is recorded for the dispatch queue in one transaction; a
 // repeated post of an already received submission shows its original receipt.

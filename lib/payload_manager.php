@@ -5,6 +5,7 @@
  */
 include_once 'config.php';
 include_once 'db.php';
+include_once __DIR__ . '/cosed_check.php';
 
 // Base class, to be extended by different analysis methods
 abstract class Payload_manager 
@@ -127,6 +128,31 @@ abstract class Payload_manager
         }
 
         unset( $_SESSION['payload_mgr'] );
+    }
+
+    /**
+     * The co-sedimenting buffer messages of a submission form: the refusal of the
+     * last attempt and what cosed_grid_notice() says about the queued datasets.
+     */
+    function cosed_form_notice( string $refused = '' ): string
+    {
+      $datasets = array();
+
+      foreach ( array_keys( $_SESSION['request'] ) as $dataset_id )
+      {
+        $params = array();
+        $this->getDBParams( $dataset_id, $params );
+        $params['auc']         = $_SESSION['request'][$dataset_id]['filename'];
+        $datasets[$dataset_id] = $params;
+      }
+
+      $notice = cosed_grid_notice( $this->analysisType(), $datasets );
+
+      // The notice repeats the reason when the dataset is still refused
+      if ( $refused === ''  ||  strpos( $notice, htmlspecialchars( $refused, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) ) !== false )
+        return $notice;
+
+      return "<p class='message'><b>" . htmlspecialchars( $refused, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . "</b></p>\n" . $notice;
     }
 
     // Function to look up certain info from the db
@@ -257,28 +283,131 @@ abstract class Payload_manager
       $manual      = 0;
       $smanual     = 0;
       $description = '';
-      // language=MariaDB
-      $query  = "SELECT viscosity, density, description, compressibility, manual " .
-                "FROM rawData, solutionBuffer, buffer " .
-                "WHERE rawData.rawDataID = ? " .
-                "AND rawData.solutionID = solutionBuffer.solutionID " .
-                "AND solutionBuffer.bufferID = buffer.bufferID ";
-      $stmt  = mysqli_prepare( $link, $query );
-      $stmt->bind_param( "i", $rawDataID );
-      $stmt->execute();
-      $result = $stmt->get_result()
-                or die( "Query failed : $query<br />$rawDataID<br />" . $stmt->error );
-      if ( mysqli_num_rows ( $result ) > 0 )
-        list( $viscosity, $density, $description, $compress, $manual ) = mysqli_fetch_array( $result ); // should be 1
+      $bufferID    = 0;
+      $cosedcomponents = array();
 
+      // The buffer row and its co-sedimenting components are read from one
+      // snapshot, so an edit in between cannot pair old values with new components
+      if ( ! mysqli_begin_transaction( $link,
+             MYSQLI_TRANS_START_READ_ONLY | MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT ) )
+        die( "Could not start a read transaction<br />" . mysqli_error( $link ) );
 
-      $result->close();
-      $stmt->close();
+      $read_ok      = false;
+      $failed_query = '';
+      $stmt_error   = '';
+      try
+      {
+        // language=MariaDB
+        $query  = "SELECT buffer.bufferID, viscosity, density, description, compressibility, manual " .
+                  "FROM rawData, solutionBuffer, buffer " .
+                  "WHERE rawData.rawDataID = ? " .
+                  "AND rawData.solutionID = solutionBuffer.solutionID " .
+                  "AND solutionBuffer.bufferID = buffer.bufferID ";
+        $result = false;
+        $stmt   = mysqli_prepare( $link, $query );
+        if ( $stmt !== false )
+        {
+          $stmt->bind_param( "i", $rawDataID );
+          $stmt->execute();
+          $result = $stmt->get_result();
+        }
+        if ( $result === false )
+        {
+          $failed_query = "$query<br />$rawDataID";
+          $stmt_error   = ( $stmt !== false ) ? $stmt->error : '';
+        }
+        else
+        {
+          if ( mysqli_num_rows ( $result ) > 0 )
+            list( $bufferID, $viscosity, $density, $description, $compress, $manual ) = mysqli_fetch_array( $result ); // should be 1
+          $result->close();
+        }
+        if ( $stmt !== false )
+          $stmt->close();
+
+        // Fetch co-sedimenting buffer components when present
+        $bufferID = (int)$bufferID;
+        if ( $failed_query === ''  &&  $bufferID > 0 )
+        {
+          // language=MariaDB
+          $query = "SELECT cosedComponentID, cosedComponentGUID, name, concentration, s_value, d_value, density, viscosity, overlaying, vbar " .
+                   "FROM buffercosedLink WHERE bufferID = ? ORDER BY name";
+          $stmt          = false;
+          $missing_table = false;
+          try
+          {
+            $stmt = mysqli_prepare( $link, $query );
+          }
+          catch ( mysqli_sql_exception $e )
+          {
+            if ( (int)$e->getCode() === 1146 )
+              $missing_table = true;
+            else
+              throw $e;
+          }
+          if ( $stmt === false )
+          {
+            // Tolerate databases that have not yet migrated the buffercosedLink table (ER_NO_SUCH_TABLE = 1146)
+            if ( ! $missing_table && mysqli_errno( $link ) !== 1146 )
+              $failed_query = "$query<br />$bufferID";
+          }
+          else
+          {
+            $stmt->bind_param( "i", $bufferID );
+            $stmt->execute();
+            $result = $stmt->get_result();
+            if ( $result === false )
+            {
+              $failed_query = "$query<br />$bufferID";
+              $stmt_error   = $stmt->error;
+            }
+            else
+            {
+              while ( list( $id, $guid, $name, $conc, $s, $D, $dens, $visc, $overlay, $vbar ) = mysqli_fetch_array( $result ) )
+              {
+                $cosedcomponents[] = array(
+                  'id'      => $id,
+                  'guid'    => $guid,
+                  'name'    => $name,
+                  'conc'    => $conc,
+                  's'       => $s,
+                  'D'       => $D,
+                  'dens'    => $dens,
+                  'visc'    => $visc,
+                  'vbar'    => $vbar,
+                  'overlay' => $overlay,
+                );
+              }
+              $result->close();
+            }
+            $stmt->close();
+          }
+        }
+        $read_ok = ( $failed_query === '' );
+      }
+      finally
+      {
+        // COMMIT and ROLLBACK reset the connection's error, so read it first
+        $read_errno = mysqli_errno( $link );
+        $read_error = mysqli_error( $link );
+        try
+        {
+          if ( $read_ok )
+            mysqli_commit( $link );
+          else
+            mysqli_rollback( $link );
+        }
+        catch ( mysqli_sql_exception $e )
+        { // Keep the failure that brought us here
+          error_log( "payload_manager: could not end the buffer read transaction: " . $e->getMessage() );
+        }
+      }
+      if ( $failed_query !== '' )
+        die( "Query failed : $failed_query<br />" . ( $stmt_error !== '' ? $stmt_error : "$read_errno $read_error" ) );
 
       // Turn on 'manual' flag where '  [M]' is present in buffer description
       str_replace( '  [M]', '', $description, $smanual );
       $manual      = ( $smanual != 0 ) ? $smanual : $manual;
-
 
       // Save the simulation parameters looked up in the db
       $params['rotor_stretch'] = $rotor_stretch;
@@ -292,6 +421,8 @@ abstract class Payload_manager
       $params['compress']     = $compress;
       $params['manual' ]      = $manual;
       $params['analytes']     = $analytes;
+      $params['cosedcomponents'] = $cosedcomponents;
+      $params['buffer_description'] = $description;
       $params['speedsteps']   = $speedsteps;
       $params['rawDataID']    = $rawDataID;
       $params['experimentID'] = $experID;
@@ -632,8 +763,10 @@ class Payload_2DSA extends Payload_manager
     $parameters['band_volume']  = ( $centerpiece_shape == 'band forming' )
                                 ? $_POST['band_volume-value']
                                 : 0.0;
-    $parameters['radial_grid']  = $_POST['radial_grid'];
-    $parameters['time_grid']    = $_POST['time_grid'];
+    $grids                      = cosed_effective_grids( $parameters['cosedcomponents'] ?? array(),
+                                                         $_POST['radial_grid'], $_POST['time_grid'] );
+    $parameters['radial_grid']  = $grids['radial_grid'];
+    $parameters['time_grid']    = $grids['time_grid'];
     $parameters['total_concentration']
                                 = $this->model_concentration( $editedDataID );
 
@@ -786,8 +919,10 @@ class Payload_2DSA_CG extends Payload_manager
     $parameters['band_volume']  = ( $centerpiece_shape == 'band forming' )
                                 ? $_POST['band_volume-value']
                                 : 0.0;
-    $parameters['radial_grid']  = $_POST['radial_grid'];
-    $parameters['time_grid']    = $_POST['time_grid'];
+    $grids                      = cosed_effective_grids( $parameters['cosedcomponents'] ?? array(),
+                                                         $_POST['radial_grid'], $_POST['time_grid'] );
+    $parameters['radial_grid']  = $grids['radial_grid'];
+    $parameters['time_grid']    = $grids['time_grid'];
     $parameters['total_concentration']
                                 = $this->model_concentration( $editedDataID );
 
@@ -943,8 +1078,10 @@ class Payload_GA extends Payload_manager
     $parameters['band_volume']  = ( $centerpiece_shape == 'band forming' )
                                 ? $_POST['band_volume-value']
                                 : 0.0;
-    $parameters['radial_grid']  = $_POST['radial_grid'];
-    $parameters['time_grid']    = $_POST['time_grid'];
+    $grids                      = cosed_effective_grids( $parameters['cosedcomponents'] ?? array(),
+                                                         $_POST['radial_grid'], $_POST['time_grid'] );
+    $parameters['radial_grid']  = $grids['radial_grid'];
+    $parameters['time_grid']    = $grids['time_grid'];
     $parameters['total_concentration']
                                 = $this->model_concentration( $editedDataID );
 
@@ -1108,8 +1245,10 @@ class Payload_DMGA extends Payload_manager
     $parameters['band_volume']  = ( $centerpiece_shape == 'band forming' )
                                 ? $_POST['band_volume-value']
                                 : 0.0;
-    $parameters['radial_grid']  = $_POST['radial_grid'];
-    $parameters['time_grid']    = $_POST['time_grid'];
+    $grids                      = cosed_effective_grids( $parameters['cosedcomponents'] ?? array(),
+                                                         $_POST['radial_grid'], $_POST['time_grid'] );
+    $parameters['radial_grid']  = $grids['radial_grid'];
+    $parameters['time_grid']    = $grids['time_grid'];
     $parameters['total_concentration']
                                 = $this->model_concentration( $editedDataID );
 
@@ -1260,8 +1399,10 @@ class Payload_PCSA extends Payload_manager
     $parameters['band_volume']  = ( $centerpiece_shape == 'band forming' )
                                 ? $_POST['band_volume-value']
                                 : 0.0;
-    $parameters['radial_grid']  = $_POST['radial_grid'];
-    $parameters['time_grid']    = $_POST['time_grid'];
+    $grids                      = cosed_effective_grids( $parameters['cosedcomponents'] ?? array(),
+                                                         $_POST['radial_grid'], $_POST['time_grid'] );
+    $parameters['radial_grid']  = $grids['radial_grid'];
+    $parameters['time_grid']    = $grids['time_grid'];
     $parameters['total_concentration']
                                 = $this->model_concentration( $editedDataID );
 

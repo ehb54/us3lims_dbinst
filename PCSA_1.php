@@ -57,6 +57,7 @@ include_once 'db.php';
 include_once 'lib/utility.php';
 include_once 'lib/payload_manager.php';
 include_once 'lib/controls.php';
+include_once 'lib/cosed_check.php';
 
 // Make sure the advancement level is set
 $advanceLevel = $_SESSION['advancelevel'] ?? 0;
@@ -70,6 +71,8 @@ $num_datasets = sizeof( $_SESSION['request'] );
 // Create the payload manager
 $payload  = new Payload_PCSA( $_SESSION );
 elogrsp( __FILE__ . " after new payload" );
+$cosed_refused = $_SESSION['cosed_refusal'] ?? '';
+unset( $_SESSION['cosed_refusal'] );
 
 // First, let's see if the "TIGRE" button has been pressed
 if ( isset($_POST['TIGRE']) )
@@ -134,6 +137,19 @@ if ( isset($_POST['TIGRE']) )
     ; //    check_filesize();
 
 //  $payload->show();
+  $cosed_refused = cosed_submission_refusal( $payload->get( 'method' ), $payload->get_array( 'dataset' ) );
+  if ( $cosed_refused !== '' )
+  {
+    if ( $is_cli )
+    {
+      $cli_errors[] = $cosed_refused;
+      return;
+    }
+    $_SESSION['cosed_refusal'] = $cosed_refused;
+    header( 'Location: PCSA_1.php' );
+    exit();
+  }
+
   if ( $is_cli ) {
     $_REQUEST = [];
     $_POST    = [];
@@ -202,6 +218,7 @@ if ( isset($_SESSION['edit_select_type'])  &&
   <h1 class="title"><?php echo $page_title; ?></h1>
   <!-- Place page content here -->
   <?php echo $new_noise; ?>
+  <?php echo $payload->cosed_form_notice( $cosed_refused ); ?>
 
 <div>
 <form action="<?php echo $_SERVER['PHP_SELF']; ?>" method="post"
