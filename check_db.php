@@ -128,7 +128,7 @@ $query = "SELECT HPCAnalysisResultID, HPCAnalysisRequestID, gfacID, queueStatus,
 $result = mysqli_query( $link, $query )
       or die( "Query failed : $query<br />\n" . mysqli_error($link));
 
-echo "\nHPCAnalysisResult: HPCAnalysisResultID HPCAnalysisRequestID gfacID queueStatus updateTime (" . mysqli_num_rows( $result ) . " records)\n";
+echo "\nHPCAnalysisResult: HPCAnalysisResultID HPCAnalysisRequestID Job ID queueStatus updateTime (" . mysqli_num_rows( $result ) . " records)\n";
 
 while ( list( $id, $reqID, $guid, $status, $time )
      = mysqli_fetch_array( $result ) )
