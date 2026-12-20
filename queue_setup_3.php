@@ -152,10 +152,10 @@ if ( $separate_datasets != 0 )
   else
   {
     $GA_opt_text = <<<HTML
-  <p><input type="button" value="Setup GA Control"
-            onclick='window.location="GA_1.php"'$GA_disabled />
+  <input type="button" value="Setup GA Control"
+            class='onclick-window-location-arg' data-arg='GA_1.php' $GA_disabled >
      <input type="button" value="Setup Discrete Model GA Control"
-            onclick='window.location="DMGA_1.php"'$GA_disabled /></p>
+            class='onclick-window-location-arg' data-arg='DMGA_1.php' $GA_disabled >
 HTML;
   }
 }
@@ -168,10 +168,10 @@ else
   $separate_text     = "proceed as a global fit";
   $button_message    = "Click here to proceed as separate jobs";
   $GA_opt_text = <<<HTML
-  <p><input type="button" value="Setup GA Control"
-            onclick='window.location="GA_1.php"'$GA_disabled />
+  <input type="button" value="Setup GA Control"
+            class='onclick-window-location-arg' data-arg='GA_1.php' $GA_disabled />
      <input type="button" value="Setup Discrete Model GA Control"
-            onclick='window.location="DMGA_1.php"'$GA_disabled /></p>
+            class='onclick-window-location-arg' data-arg='DMGA_1.php' $GA_disabled >
 HTML;
 }
 
@@ -179,19 +179,20 @@ include 'config.php';
 include 'db.php';
 
 // Start displaying page
-$page_title = "Queue Setup (completed)";
+$has_requests = ! empty( $_SESSION['request'] );
+$page_title = $has_requests ? 'Choose an analysis method' : 'Queue setup';
 $css = 'css/queue_setup.css';
 include 'header.php';
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='workflow-page'>
 
-  <h1 class="title">Queue Setup (completed)</h1>
+  <h1 class="title"><?php echo $page_title; ?></h1>
 
 <?php
 
-if ( isset( $_SESSION['request'] ) && sizeof( $_SESSION['request'] ) > 0 )
+if ( $has_requests )
 {
   $out_text = "";
   foreach ( $_SESSION['request'] as $removeID => $cellinfo )
@@ -201,7 +202,7 @@ if ( isset( $_SESSION['request'] ) && sizeof( $_SESSION['request'] ) > 0 )
 
     $out_text .= <<<HTML
     <fieldset>
-      <legend style='font-size:110%;font-weight:bold;'>{$cellinfo['filename']}
+      <legend class='font-bold-110'>{$cellinfo['filename']}
               <a href='{$_SERVER['PHP_SELF']}?removeID=$removeID'>Remove?</a></legend>
 
       <table cellpadding='3' cellspacing='0'>
@@ -235,20 +236,20 @@ HTML;
           select one of the options below before proceeding.
 
           <table cellspacing='0' cellpadding='3px'>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='separate'$separate_checked
-                         onclick='this.form.submit();' />
+                         class='onclick-form-submit' >
                          Proceed as separate jobs</label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='global'$global_checked
-                         onclick='this.form.submit();' />
+                         class='onclick-form-submit' >
                          Proceed as a global fit</label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='composite'$composite_checked
-                         onclick='this.form.submit();' />
+                         class='onclick-form-submit' >
                          Proceed as composite job(s)</label></td></tr>
           </table>
           </form></li>
@@ -257,16 +258,16 @@ HTML;
           Alternatively, you may choose to review each cell and
           modify Advanced Controls on a cell-by-cell basis.
           <table cellspacing='0' cellpadding='3px'>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='advanced_review'
                          value='adv_disabled'$adv_disabled_cked
-                         onclick='this.form.submit();' />
+                         class='onclick-form-submit' >
                          Apply controls to all datasets
                   </label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='advanced_review'
                          value='adv_enabled'$adv_enabled_cked
-                         onclick='this.form.submit();' />
+                         class='onclick-form-submit' >
                          Review advanced controls for each cell
                   </label></td></tr>
           </table>
@@ -290,15 +291,15 @@ HTML;
           select one of the options below before proceeding.
 
           <table cellspacing='0' cellpadding='3px'>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='separate'$separate_checked
-                         onclick='this.form.submit();' />
+                         class='onclick-form-submit' >
                          Proceed as separate jobs</label></td></tr>
-          <tr><td><label>
+          <tr><td><label class='field-pair'>
                   <input type='radio' name='separate_datasets'
                          value='global'$global_checked
-                         onclick='this.form.submit();' />
+                         class='onclick-form-submit' >
                          Proceed as a global fit</label></td></tr>
           </table>
           </form></li>
@@ -309,36 +310,40 @@ HTML;
   }
 
   echo <<<HTML
-  <h4>Select data flow and analysis types</h4>
-
   <div>
   $multiset_notes
 
   <form action="queue_setup_2.php" method="post">
 
-  <p><input type='button' value='Select Different Experiment'
-            onclick='window.location="queue_setup_1.php";' /> 
-     <input type="submit" name='setup_2' value="Edit Profile Information"/></p>
+  <div class="action-grid">
+     <input type="button" value="Setup 2DSA Control"
+            class='onclick-window-location-arg' data-arg='2DSA_1.php' > 
 
-  <p><input type="button" value="Setup 2DSA Control"
-            onclick='window.location="2DSA_1.php"' />
      <input type="button" value="Setup 2DSA Control with Custom Grid"
-            onclick='window.location="2DSA-CG_1.php"' /></p>
+            class='onclick-window-location-arg' data-arg='2DSA-CG_1.php' >
 
   $GA_opt_text
 
-  <p><input type="button" value="Setup PCSA Control"
-            onclick='window.location="PCSA_1.php"' />
-     <input type="button" value="Clear Queue"
-            onclick='window.location="{$_SERVER['PHP_SELF']}?clear=clear"'/></p>
+     <input type="button" value="Setup PCSA Control"
+            class='onclick-window-location-arg' data-arg='PCSA_1.php' > 
+
+  </div>
+  <p class='action-group revision-actions'><input type='button' value='Select Different Experiment'
+            class='onclick-window-location-arg' data-arg='queue_setup_1.php' >
+
+     <input type="submit" name='setup_2' value="Edit Profile Information"/></p>
+
+  <p class="action-group"><input type="button" value="Clear Queue"
+            class='action-danger onclick-window-location-arg' data-arg="{$_SERVER['PHP_SELF']}?clear=clear" ></p>
+
   <!--
      <input type="button" value="Setup 2DSA Control with MW Constraint"
-            onclick='window.location="2DSA-MW_1.php"' disabled='disabled' /></p>
+            class='onclick-window-location-arg' data-arg='2DSA-MW_1.php' disabled='disabled' > </p>
      <input type="button" value="Setup GA Control with MW Constraint"
-            onclick='window.location="GA-MW_1.php"' disabled='disabled' /></p>
+            class='onclick-window-location-arg' data-arg='GA-MW_1.php' disabled='disabled' > </p>
 
   <p><input type="button" value="Nonlinear Model GA Control"
-            onclick='window.location="GA_SC_1.php"' disabled='disabled' $disabled />
+            class='onclick-window-location-arg' data-arg='GA_SC_1.php' disabled='disabled' > </p>
   -->
   $GA_notes
 
@@ -371,7 +376,7 @@ else
   <p>Your Queue is currently empty</p>
   <p>Please go back to add one or more experiments into the queue.</p>
   <p><input type='button' value='Select Experiment'
-            style='width:12em;' onclick='window.location="queue_setup_1.php";'/>
+            class='w-12em onclick-window-location-arg' data-arg='queue_setup_1.php' >
   </p>
 HTML;
 }
@@ -382,7 +387,7 @@ HTML;
 
 <?php
 
-include 'footer.php';
+include $common_dir . 'footer.php';
 if ( $is_cli ) {
    return;
 }

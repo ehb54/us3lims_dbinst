@@ -20,7 +20,6 @@ include 'config.php';
 include 'db.php';
 include 'lib/utility.php';
 global $class_dir, $link;
-include_once $class_dir . 'experiment_status.php';
 // ini_set('display_errors', 'On');
 
 // Start displaying page
@@ -28,11 +27,10 @@ $page_title = "Info by Run ID";
 $css = 'css/admin.css';
 include 'header.php';
 
-global $uses_thrift;
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='diagnostic-page'>
 
   <h1 class="title">Info by Run ID</h1>
   <!-- Place page content here -->
@@ -55,14 +53,41 @@ global $uses_thrift;
   else
     $text  = experiment_select( $link, 'experimentID' );
 
-  echo $text;
+  echo "<div class='run-details'>$text</div>";
 
 ?>
 </div>
 
 <?php
-include 'footer.php';
+include $common_dir . 'footer.php';
 exit();
+
+function job_status_label( $status )
+{
+  $text = htmlspecialchars( (string) $status, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+  return "<span class='queue-status $text'>$text</span>";
+}
+
+// Only format the display copy. Legacy records can also contain plain text.
+function run_document_view( $raw )
+{
+  $text = (string) $raw;
+  if ( strncmp( ltrim( $text ), '<', 1 ) === 0 && ! preg_match( '/<!DOCTYPE(?!\s+[\w:.-]+\s*>)/i', $text )
+       && class_exists( 'DOMDocument' ) )
+  {
+    $doc = new DOMDocument();
+    // Job files can use a simple doctype without an external or internal subset.
+    $doc->preserveWhiteSpace = false;
+    $doc->formatOutput = true;
+    if ( $doc->loadXML( $text, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING ) )
+    {
+      $formatted = $doc->saveXML();
+      if ( $formatted !== false )
+        $text = $formatted;
+    }
+  }
+  return '<pre class="xml-document">' . htmlspecialchars( $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '</pre>';
+}
 
 // Function to create a dropdown for available runIDs
 function experiment_select( $link, $select_name, $current_ID = NULL )
@@ -83,7 +108,8 @@ function experiment_select( $link, $select_name, $current_ID = NULL )
   if ( mysqli_num_rows( $result ) == 0 ) return "";
 
   $text = "<form action='{$_SERVER['PHP_SELF']}' method='get'>\n" .
-          "  <select name='$select_name' size='1' onchange='form.submit();'>\n" .
+          "  <label class='field-label' for='$select_name'>Run ID</label>\n" .
+          "  <select class='onchange-form-submit identifier-select' id='$select_name' name='$select_name' size='1'>\n" .
           "    <option value=-1>Please select...</option>\n";
   while ( list( $experimentID, $runID, $lname ) = mysqli_fetch_array( $result ) )
   {
@@ -704,14 +730,15 @@ HTML;
 
     while ( list( $ID, $requestID, $gfacID, $status, $updated ) = mysqli_fetch_array( $result ) )
     {
+      $status_label = job_status_label( $status );
       if ( $status != 'completed' )
-        $incomplete[] = $gfacID;
+        $incomplete[] = array( $gfacID, $requestID );
 
       $text .= <<<HTML
       <tr><td>$ID</td>
           <td>$requestID</td>
           <td>$gfacID</td>
-          <td>$status</td>
+          <td>$status_label</td>
           <td>$updated</td>
       </tr>
 
@@ -757,12 +784,16 @@ HTML;
 HTML;
 
   $in_queue = 0;
-  foreach ( $incomplete as $gfacID )
+  // Two clusters can reuse a job number: match this instance and request too.
+  global $dbname;
+  $by_request = gfac_analysis_has_request_id( $globaldb );
+  foreach ( $incomplete as list( $gfacID, $requestID ) )
   {
-    
     $query  = "SELECT cluster, us3_db, status, queue_msg, time " .
               "FROM analysis " .
-              "WHERE gfacID = '$gfacID' ";
+              "WHERE gfacID = '" . mysqli_real_escape_string( $globaldb, $gfacID ) . "' " .
+              "AND us3_db = '" . mysqli_real_escape_string( $globaldb, $dbname ) . "' " .
+              ( $by_request ? "AND ( HPCAnalysisRequestID IS NULL OR HPCAnalysisRequestID = " . (int) $requestID . " ) " : "" );
     $result = mysqli_query( $globaldb, $query )
               or die( "Query failed : $query<br />\n" . mysqli_error($globaldb) );
   
@@ -770,11 +801,12 @@ HTML;
     {
       $in_queue++;
       list( $cluster, $db, $status, $msg, $time ) = mysqli_fetch_array( $result );
+      $status_label = job_status_label( $status );
       $text .= <<<HTML
       <tr><td>$gfacID</td>
           <td>$cluster</td>
           <td>$db</td>
-          <td>$status</td>
+          <td>$status_label</td>
           <td>$msg</td>
           <td>$time</td>
       </tr>
@@ -799,7 +831,6 @@ HTML;
 
 function HPCDetail( $link, $requestID )
 {
-  global $thr_clust_excls, $thr_clust_incls;
   // Check if the user has access to this request by either being the investigator, submitter,
   // an entry in the experimentPerson table, an entry in the projectPerson table, or an user level of greater 2
   // language=MariaDB
@@ -823,7 +854,7 @@ function HPCDetail( $link, $requestID )
   $row = mysqli_fetch_assoc( $result );
   $result->close();
   $requestID = $row['HPCAnalysisRequestID'];
-  $row['requestXMLFile'] = '<pre>' . htmlentities( $row['requestXMLFile'] ) . '</pre>';
+  $row['requestXMLFile'] = run_document_view( $row['requestXMLFile'] );
 
   // Save for later
   $requestGUID  = $row['HPCAnalysisRequestGUID'];
@@ -846,24 +877,12 @@ HTML;
   $result = mysqli_query( $link, $query )
            or die( "Query failed : $query<br />\n" . mysqli_error($link));
   $row = mysqli_fetch_assoc( $result );
-  $row['jobfile'] = '<pre>' . htmlentities( $row['jobfile'] ) . '</pre>';
+  $row['jobfile'] = run_document_view( $row['jobfile'] );
 
-  // Get GFAC job status
-  global $uses_thrift;
-  $clus_thrift   = $uses_thrift;
-  if ( in_array( $cluster, $thr_clust_excls ) )
-    $clus_thrift   = false;
-  if ( in_array( $cluster, $thr_clust_incls ) )
-    $clus_thrift   = true;
-
-  if ( $clus_thrift === true )
-  {
-    $row['gfacStatus'] = nl2br( getExperimentStatus( $row['gfacID'] ) );
-  }
-  else
-  {
-    $row['gfacStatus'] = nl2br( getJobstatus( $row['gfacID'] ) );
-  }
+  // Populate the status display from the recorded LIMS queue status.
+  $row['gfacStatus'] = job_status_label( $row['queueStatus'] ?? 'n/a' );
+  if ( array_key_exists( 'queueStatus', $row ) )
+    $row['queueStatus'] = $row['gfacStatus'];
 
   // Get queue messages from disk directory, if it still exists
   global $submit_dir;
@@ -876,7 +895,7 @@ HTML;
   {
     $queue_msgs   = file_get_contents( $msg_filename );
     $len_msgs     = strlen( $queue_msgs );
-    $queue_msgs   = '<pre>' . $queue_msgs . '</pre>';
+    $queue_msgs   = '<pre class="wrapped">' . $queue_msgs . '</pre>';
   }
 
   // Get resulting model and noise information
@@ -890,7 +909,7 @@ HTML;
     $result = mysqli_query( $link, $query )
              or die( "Query failed : $query<br />\n" . mysqli_error($link));
     $models = mysqli_fetch_row( $result );         // An array with all of them
-    if ( $models !== false )
+    if ( $models )    // null, not false, when there are no rows
       $row['modelIDs'] = implode( ", ", $models );
 
     $query  = "SELECT resultID FROM HPCAnalysisResultData " .
@@ -899,7 +918,7 @@ HTML;
     $result = mysqli_query( $link, $query )
              or die( "Query failed : $query<br />\n" . mysqli_error($link));
     $noise  = mysqli_fetch_row( $result );         // An array with all of them
-    if ( $noise !== false )
+    if ( $noise )     // null, not false, when there are no rows
       $row['noiseIDs'] = implode( ", ", $noise );
   }
 
