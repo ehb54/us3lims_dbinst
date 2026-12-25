@@ -123,7 +123,7 @@ else
                                    $login_id, $link, Dispatcher::formToken( $_SESSION, $route->plugin->manifest ),
                                    $route->operationId, $confirmer, $state_dir, $registry,
                                    $route->investigatorId, $_SESSION['actor_token'] ?? null,
-                                   Dispatcher::usableSelection( $_SESSION ) );
+                                   Dispatcher::usableSelection( $_SESSION ), Dispatcher::reachesUnmanaged( $_SESSION ) );
     // Release the session lock before plugin work; session writes after this are discarded.
     session_write_close();
     if ( $context->isDelegated() )

@@ -170,7 +170,7 @@ final class Manifest
              ( !$spec['actions'] && ( $lims['delegationPermission'] ?? null ) !== $name ) )
           throw new ManifestException( 'invalid permission declaration' );
         foreach ( $spec['levels'] as $level )
-          if ( !is_int( $level ) || $level < 1 || $level > 5 )
+          if ( !is_int( $level ) || $level < 0 || $level > 5 )
             throw new ManifestException( 'invalid permission level' );
         foreach ( $spec['actions'] as $action )
         {

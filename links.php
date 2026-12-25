@@ -22,7 +22,7 @@ $change_my_info_if_not_PAM =
 $plugin_links = array();
 $custom_sections = '';
 $plugins_provisioned = false;
-if ( $userlevel > 0 && isset( $dbname ) )
+if ( $userlevel >= 0 && isset( $dbname ) )
 {
   require_once __DIR__ . '/lib/plugins/Host/HostConfig.php';
   $plugins_provisioned = \USLIMS\Plugin\Host\HostConfig::isProvisioned( (string) $dbname, $GLOBALS );
@@ -43,8 +43,9 @@ $projects_menu = <<<HTML
   <a href='https://$org_site/view_reports.php'>Reports</a>
   <a href='https://$org_site/data_sharing.php'>Sharing</a>
 HTML;
-  $projects_menu .= ( $plugin_links['project'] ?? '' ) . $custom_sections;
+  $projects_menu .= $plugin_links['project'] ?? '';
 }
+$projects_menu .= $custom_sections;
 
 $analysis_menu = <<<HTML
   <h4>Analysis</h4>
@@ -174,7 +175,7 @@ else if ( $userlevel == 1 )  // level 1 = privileged user
 HTML;
 }
 
-else if ( $userlevel == 0 )  // level 0 = regular user
+else if ( $userlevel == 0 )  // level 0 = user administrator
 {
   $sidebar_menu = <<<HTML
   <h4>Navigation</h4>

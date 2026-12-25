@@ -194,7 +194,7 @@ final class Registry
       foreach ( $p->manifest->menus as $menu )
       {
         $managed = $p->manifest->permissions || in_array( $menu['action'], $p->manifest->delegation, true );
-        if ( $managed && ( !$gate || !$gate->allows( $p->manifest, $menu['action'] ) ) )
+        if ( $gate ? !$gate->allows( $p->manifest, $menu['action'] ) : $managed )
           continue;
         $section = $menu['section'];
         if ( !isset( $sections[$section] ) )

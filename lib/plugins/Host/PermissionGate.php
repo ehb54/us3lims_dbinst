@@ -8,14 +8,20 @@ final class PermissionGate
   private $db;
   private $identity;
   private $selected;
+  private $unmanaged;
   private $level;
   private $rules = array();
   private $loaded = false;
 
-  /** $selected is the session's usable investigator selection, or 0 when delegated actions must be refused. */
-  public function __construct( Registry $registry, \mysqli $db, RequestIdentity $identity, ?int $selected = null )
+  /**
+   * $selected is the session's usable investigator selection, or 0 when delegated
+   * actions must be refused. $unmanaged admits packages without permissions.
+   */
+  public function __construct( Registry $registry, \mysqli $db, RequestIdentity $identity, ?int $selected = null,
+                               bool $unmanaged = true )
   {
     $this->selected = $selected ?? $identity->investigatorId();
+    $this->unmanaged = $unmanaged;
     $this->registry = $registry;
     $this->db = $db;
     $this->identity = $identity;
@@ -28,7 +34,7 @@ final class PermissionGate
     if ( in_array( $action, $manifest->delegation, true ) && !$this->selectionAllowed( $manifest ) )
       return false;
     if ( !$manifest->permissions )
-      return true;
+      return $this->unmanaged;
     return isset( $manifest->actionPermissions[$action] ) && $this->can( $manifest->actionPermissions[$action] );
   }
 
@@ -69,7 +75,7 @@ final class PermissionGate
         error_log( 'lims plugins: managed actions closed: ' . HostConfig::logText( $e->getMessage() ) );
       }
     }
-    if ( !$this->level )
+    if ( $this->level === null )
       return false;
     return $this->rules[$key] ?? in_array( $this->level, $catalog[$key]['levels'], true );
   }
@@ -77,7 +83,7 @@ final class PermissionGate
   private function load(): void
   {
     $actor = $this->identity->currentUser();
-    if ( $actor['userlevel'] < 1 )
+    if ( $actor['userlevel'] < 0 )
       return;
     // A site without a policy provider uses manifest defaults. Never treat a
     // failed query or an unavailable deployed provider as an empty policy.

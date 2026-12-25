@@ -18,11 +18,13 @@ deployment user with the paths described below. Existing deployments with
 request core checks, in order:
 
 1. GET or POST (405 otherwise).
-2. A signed-in session for this instance with user level 1 or more (401). The
+2. A signed-in session for this instance with a valid user level (401). The
    sidebar applies the same rule before it lists any plugin.
+   Level 0 administers user accounts. It is not a lower rank of level 1.
 3. The plugin is recorded for this instance, its manifest is valid, the
    administrator enabled it, and the instance license covers it (404 otherwise,
-   with the reason in the server log).
+   with the reason in the server log). A level 0 session is refused a package
+   that declares no permissions (403).
 4. The action is declared in the installed manifest (404).
 5. The request uses the action's declared method (405, with an `Allow` header).
    Stylesheets and scripts accept GET only.
@@ -111,7 +113,8 @@ with hyphens converted to underscores. The full key is at most 128 characters.
 Keep it stable across releases so a site's policy stays attached to the same operation.
 
 Each label describes one capability. The `levels` list gives its defaults
-for levels 1 through 5. The `actions` list covers the corresponding GET and
+for levels 0 through 5. Include 0 only for actions meant for user
+administrators. The `actions` list covers the corresponding GET and
 POST routes. When a package declares permissions every action must appear
 exactly once. Packages without this section retain handler authorization and
 do not appear in the configurable catalog.
@@ -186,7 +189,8 @@ handlers from the script file. Pages must still work without the script.
 
 Declare one landing link per plugin. For an existing heading, set `menu.section` to
 `navigation`, `project`, `analysis`, `status-monitor` or `general`. LIMS appends the
-link wherever that heading is shown for the signed-in user. Core owns its label.
+link wherever that heading is shown for the signed-in user. Level 0 sees
+`navigation`, `general` and custom headings. Core owns its label.
 
 For a shared custom heading, declare a lowercase section ID using the plugin ID
 syntax and include a nonempty `sectionLabel` in each contributing manifest.
@@ -275,7 +279,8 @@ interface USLIMS\Plugin\V1\PostAction {      // POST actions
 
 ### Authorization and Use Other’s Data
 
-Core checks sign-in for this instance and a session level of at least 1.
+Core checks sign-in for this instance. A level 0 session reaches only packages
+that declare permissions, and only actions whose permission admits level 0.
 Each action must enforce its own roles, instrument permits and record permissions
 before reading or changing data. Use `userLevel()` for the actor's current level
 and deny access if a required lookup fails. Menu visibility grants no rights.

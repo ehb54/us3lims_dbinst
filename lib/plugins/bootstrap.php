@@ -65,8 +65,11 @@ function lims_plugin_sidebar( string $org_site, string $dbname, ?\mysqli $db = n
       $id = (int) $_SESSION['loginID'];
       $gate = new \USLIMS\Plugin\Host\PermissionGate( $registry, $db,
         new \USLIMS\Plugin\Host\RequestIdentity( $db, $id, $id, $_SESSION['actor_token'] ?? null ),
-        \USLIMS\Plugin\Host\Dispatcher::usableSelection( $_SESSION ) );
+        \USLIMS\Plugin\Host\Dispatcher::usableSelection( $_SESSION ),
+        \USLIMS\Plugin\Host\Dispatcher::reachesUnmanaged( $_SESSION ) );
     }
+    else if ( !\USLIMS\Plugin\Host\Dispatcher::reachesUnmanaged( $_SESSION ) )
+      return array( array(), '' );
     foreach ( $registry->menuSections( $gate ) as $id => $section )
     {
       $html = '';

@@ -114,14 +114,20 @@ final class Dispatcher
     return self::boundToken( $session, $manifest->id );
   }
 
-  /** The session rule the menu and direct requests share: signed in to this instance, user level 1 or more. */
+  /** The session rule the menu and direct requests share: signed in to this instance with a valid user level. */
   public static function sessionAllows( array $session, string $instance ): bool
   {
-    $positive = function ( $v ) {
-      return ( is_int( $v ) || ( is_string( $v ) && ctype_digit( $v ) ) ) && (int) $v > 0;
+    $whole = function ( $v ) {
+      return ( is_int( $v ) && $v >= 0 ) || ( is_string( $v ) && ctype_digit( $v ) );
     };
-    return $positive( $session['loginID'] ?? null ) && $positive( $session['userlevel'] ?? null )
-        && ( $session['instance'] ?? null ) === $instance;
+    return $whole( $session['loginID'] ?? null ) && (int) $session['loginID'] > 0
+        && $whole( $session['userlevel'] ?? null ) && ( $session['instance'] ?? null ) === $instance;
+  }
+
+  /** Level 0 administers user accounts. It reaches only packages that declare permissions. */
+  public static function reachesUnmanaged( array $session ): bool
+  {
+    return (int) ( $session['userlevel'] ?? 0 ) > 0;
   }
 
   public function route( string $method, array $session, array $get, array $post = array(), array $server = array() ): Route
@@ -151,6 +157,8 @@ final class Dispatcher
     $plugin = $plugins[ $id ];
     if ( !$plugin->available() )
       return new Route( 404, "plugin $id unavailable: {$plugin->reason}" );
+    if ( !$plugin->manifest->permissions && !self::reachesUnmanaged( $session ) )
+      return new Route( 403, "plugin $id declares no permissions for level 0" );
     if ( $asset !== null )
     {
       // Only assets the installed manifest declares; the path is never built from other input.

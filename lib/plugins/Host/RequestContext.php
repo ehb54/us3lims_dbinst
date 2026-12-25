@@ -35,7 +35,7 @@ final class RequestContext implements Context
                                string $csrfToken = '', ?string $operationId = null, ?callable $confirmer = null,
                                ?callable $stateDir = null, ?Registry $registry = null,
                                ?int $investigatorId = null, ?string $actorToken = null,
-                               ?int $selectedId = null )
+                               ?int $selectedId = null, bool $unmanaged = true )
   {
     $this->registry    = $registry;
     $this->confirmer   = $confirmer;
@@ -44,7 +44,7 @@ final class RequestContext implements Context
     $this->instanceId  = $instanceId;
     $this->identity    = new RequestIdentity( $db, $loginId, $investigatorId ?? $loginId, $actorToken );
     if ( $registry )
-      $this->gate = new PermissionGate( $registry, $db, $this->identity, $selectedId );
+      $this->gate = new PermissionGate( $registry, $db, $this->identity, $selectedId, $unmanaged );
     $this->db          = $db;
     $this->csrfToken   = $csrfToken;
     $this->operationId = $operationId;
