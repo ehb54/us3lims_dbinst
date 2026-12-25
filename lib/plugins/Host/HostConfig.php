@@ -90,6 +90,12 @@ final class HostConfig
     return $keys;
   }
 
+  /** One bounded log line, whatever a package or the database put in the message. */
+  public static function logText( string $text ): string
+  {
+    return substr( (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $text ), 0, 500 );
+  }
+
   public static function decodeKey( string $encoded ): ?string
   {
     $raw = Base64Url::decode( trim( $encoded ) );

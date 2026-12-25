@@ -32,6 +32,8 @@ final class Route
   public $post = array();
   /** @var string|null the posted operation ID, when it is a well-formed UUID */
   public $operationId;
+  /** @var bool the submitted form's token or origin was refused */
+  public $formRefused = false;
   /** @var string the Allow header for a 405 */
   public $allow = '';
 
@@ -65,6 +67,29 @@ final class Dispatcher
     if ( !is_string( $value ) && !is_int( $value ) )
       return 0;
     return (int) filter_var( $value, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+  }
+
+  private static function selectionRefusal( array $session ): string
+  {
+    $selected = self::selectedId( $session );
+    if ( !$selected )
+      return 'invalid investigator selection';
+    if ( $selected !== (int) $session['loginID'] && (int) $session['userlevel'] < 3 )
+      return 'investigator selection requires level 3';
+    return '';
+  }
+
+  /** The selection delegated actions use, or 0 when route() refuses them. */
+  public static function usableSelection( array $session ): int
+  {
+    return self::selectionRefusal( $session ) === '' ? self::selectedId( $session ) : 0;
+  }
+
+  /** An account session that lost its credential. Every action refuses it. */
+  public static function lacksActorToken( array $session ): bool
+  {
+    $token = $session['actor_token'] ?? null;
+    return ( $token !== null || isset( $session['stored_userlevel'] ) ) && ( !is_string( $token ) || $token === '' );
   }
 
   // A form can target a different action in the same package. Bind all forms of
@@ -146,17 +171,20 @@ final class Dispatcher
     $actor = (int) $session['loginID'];
     $selected = self::selectedId( $session );
     $delegates = in_array( $action, $plugin->manifest->delegation, true );
-    if ( $delegates && !$selected )
-      return new Route( 403, 'invalid investigator selection' );
-    if ( $delegates && $selected !== $actor && (int) $session['userlevel'] < 3 )
-      return new Route( 403, 'investigator selection requires level 3' );
+    $refusal = $delegates ? self::selectionRefusal( $session ) : '';
+    if ( $refusal !== '' )
+      return new Route( 403, $refusal );
     if ( $method === 'POST' )
     {
       if ( $plugin->manifest->delegation )
         $session['csrf_token'] = self::boundToken( $session, $id );
       $refusal = self::postRefusal( $session, $post, $server );
       if ( $refusal !== '' )
-        return new Route( 403, $refusal );
+      {
+        $route = new Route( 403, $refusal );
+        $route->formRefused = true;
+        return $route;
+      }
     }
 
     $route = new Route( 200 );

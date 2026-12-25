@@ -69,6 +69,20 @@ final class RequestIdentity
 
   public function currentUser(): array { return $this->person( $this->login ); }
 
+  /** Whether the actor may work for this active account now. A failed lookup throws. */
+  public function canSelect( int $id ): bool
+  {
+    try
+    {
+      $this->person( $id );
+      return true;
+    }
+    catch ( IdentityRefused $e )
+    {
+      return false;
+    }
+  }
+
   public function investigator(): array
   {
     $person = $this->person( $this->subject );

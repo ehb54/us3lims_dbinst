@@ -51,20 +51,21 @@ function lims_plugin_sidebar( string $org_site, string $dbname, ?\mysqli $db = n
     $registry = lims_plugin_registry( $dbname );
     if ( !\USLIMS\Plugin\Host\Dispatcher::sessionAllows( $_SESSION ?? array(), $registry->config()->instance ) )
       return array( array(), '' );
+    if ( \USLIMS\Plugin\Host\Dispatcher::lacksActorToken( $_SESSION ) )
+      return array( array(), '' );
     // Some academic pages have no open connection. A menu failure must not
     // terminate the surrounding page, and empty deployments need no database.
-    if ( !$db && $registry->permissionCatalog() && isset( $GLOBALS['dbhost'], $GLOBALS['dbusername'], $GLOBALS['dbpasswd'] ) )
+    if ( !$db && $registry->menuNeedsGate() && isset( $GLOBALS['dbhost'], $GLOBALS['dbusername'], $GLOBALS['dbpasswd'] ) )
     {
       $db = @mysqli_connect( $GLOBALS['dbhost'], $GLOBALS['dbusername'], $GLOBALS['dbpasswd'], $dbname );
     }
     $gate = null;
-    $token = $_SESSION['actor_token'] ?? null;
-    if ( $db && ( is_string( $token ) && $token !== '' ||
-                  ( $token === null && !isset( $_SESSION['stored_userlevel'] ) ) ) )
+    if ( $db )
     {
       $id = (int) $_SESSION['loginID'];
       $gate = new \USLIMS\Plugin\Host\PermissionGate( $registry, $db,
-        new \USLIMS\Plugin\Host\RequestIdentity( $db, $id, (int) ( $_SESSION['id'] ?? $id ), $token ) );
+        new \USLIMS\Plugin\Host\RequestIdentity( $db, $id, $id, $_SESSION['actor_token'] ?? null ),
+        \USLIMS\Plugin\Host\Dispatcher::usableSelection( $_SESSION ) );
     }
     foreach ( $registry->menuSections( $gate ) as $id => $section )
     {

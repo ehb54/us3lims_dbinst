@@ -173,6 +173,15 @@ final class Registry
     return $catalog;
   }
 
+  /** Whether menu links depend on the actor's permissions or investigator selection. */
+  public function menuNeedsGate(): bool
+  {
+    foreach ( $this->plugins() as $p )
+      if ( $p->available() && $p->manifest->menus && ( $p->manifest->permissions || $p->manifest->delegation ) )
+        return true;
+    return false;
+  }
+
   /** Available landing links grouped by stable section ID. */
   public function menuSections( ?PermissionGate $gate = null ): array
   {
@@ -184,7 +193,8 @@ final class Registry
         continue;
       foreach ( $p->manifest->menus as $menu )
       {
-        if ( $p->manifest->permissions && ( !$gate || !$gate->allows( $p->manifest, $menu['action'] ) ) )
+        $managed = $p->manifest->permissions || in_array( $menu['action'], $p->manifest->delegation, true );
+        if ( $managed && ( !$gate || !$gate->allows( $p->manifest, $menu['action'] ) ) )
           continue;
         $section = $menu['section'];
         if ( !isset( $sections[$section] ) )

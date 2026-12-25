@@ -34,7 +34,8 @@ final class RequestContext implements Context
   public function __construct( string $pluginId, string $instanceId, int $loginId, \mysqli $db,
                                string $csrfToken = '', ?string $operationId = null, ?callable $confirmer = null,
                                ?callable $stateDir = null, ?Registry $registry = null,
-                               ?int $investigatorId = null, ?string $actorToken = null )
+                               ?int $investigatorId = null, ?string $actorToken = null,
+                               ?int $selectedId = null )
   {
     $this->registry    = $registry;
     $this->confirmer   = $confirmer;
@@ -43,7 +44,7 @@ final class RequestContext implements Context
     $this->instanceId  = $instanceId;
     $this->identity    = new RequestIdentity( $db, $loginId, $investigatorId ?? $loginId, $actorToken );
     if ( $registry )
-      $this->gate = new PermissionGate( $registry, $db, $this->identity );
+      $this->gate = new PermissionGate( $registry, $db, $this->identity, $selectedId );
     $this->db          = $db;
     $this->csrfToken   = $csrfToken;
     $this->operationId = $operationId;
@@ -95,7 +96,7 @@ final class RequestContext implements Context
     return 'plugin.php?' . http_build_query( array( 'plugin' => $this->pluginId, 'action' => $action ) + $params, '', '&' );
   }
 
-  /** A link is never an authorization grant. */
+  /** Checks the destination with the session's selection. A link is never an authorization grant. */
   public function destinationUrl( string $id, string $action, array $params = array() ): ?string
   {
     $plugin = $this->registry ? $this->registry->available( $id ) : null;

@@ -7,12 +7,15 @@ final class PermissionGate
   private $registry;
   private $db;
   private $identity;
+  private $selected;
   private $level;
   private $rules = array();
   private $loaded = false;
 
-  public function __construct( Registry $registry, \mysqli $db, RequestIdentity $identity )
+  /** $selected is the session's usable investigator selection, or 0 when delegated actions must be refused. */
+  public function __construct( Registry $registry, \mysqli $db, RequestIdentity $identity, ?int $selected = null )
   {
+    $this->selected = $selected ?? $identity->investigatorId();
     $this->registry = $registry;
     $this->db = $db;
     $this->identity = $identity;
@@ -22,13 +25,30 @@ final class PermissionGate
   {
     if ( !isset( $manifest->actions[$action] ) )
       return false;
+    if ( in_array( $action, $manifest->delegation, true ) && !$this->selectionAllowed( $manifest ) )
+      return false;
     if ( !$manifest->permissions )
       return true;
-    if ( $manifest->delegationPermission && in_array( $action, $manifest->delegation, true ) &&
-         $this->identity->investigatorId() !== $this->identity->loginId() &&
-         !$this->can( $manifest->delegationPermission ) )
-      return false;
     return isset( $manifest->actionPermissions[$action] ) && $this->can( $manifest->actionPermissions[$action] );
+  }
+
+  private function selectionAllowed( Manifest $manifest ): bool
+  {
+    if ( $this->selected === $this->identity->loginId() )
+      return true;
+    if ( !$this->selected )
+      return false;
+    try
+    {
+      if ( !$this->identity->canSelect( $this->selected ) )
+        return false;
+    }
+    catch ( \Throwable $e )
+    {
+      error_log( 'lims plugins: investigator lookup failed: ' . HostConfig::logText( $e->getMessage() ) );
+      return false;
+    }
+    return !$manifest->delegationPermission || $this->can( $manifest->delegationPermission );
   }
 
   public function can( string $key ): bool
@@ -46,7 +66,7 @@ final class PermissionGate
       catch ( \Throwable $e )
       {
         $this->level = null;
-        error_log( 'lims plugins: permission lookup failed' );
+        error_log( 'lims plugins: managed actions closed: ' . HostConfig::logText( $e->getMessage() ) );
       }
     }
     if ( !$this->level )
@@ -75,11 +95,17 @@ final class PermissionGate
     if ( !$result )
     {
       if ( $this->db->errno !== 1305 )
-        throw new \RuntimeException( 'Policy lookup unavailable' );
+        throw new \RuntimeException( 'Policy lookup unavailable: ' . $this->db->error );
+      $blockers = array();
       foreach ( $this->registry->plugins() as $plugin )
-        if ( $plugin->recordedProvider === true || ( $plugin->manifest
-             ? $plugin->manifest->permissionProvider : $plugin->recordedProvider !== false ) )
-          throw new \RuntimeException( 'Policy provider unavailable' );
+      {
+        if ( $plugin->recordedProvider === true || ( $plugin->manifest && $plugin->manifest->permissionProvider ) )
+          $blockers[] = "{$plugin->id} {$plugin->version} is a permission provider";
+        else if ( !$plugin->manifest && $plugin->recordedProvider === null )
+          $blockers[] = "{$plugin->id} {$plugin->version} has no recorded role and its manifest cannot be used ({$plugin->reason})";
+      }
+      if ( $blockers )
+        throw new \RuntimeException( 'procedure lims_plugin_permissions is missing and ' . implode( ', ', $blockers ) );
       $this->level = $actor['userlevel'];
       return;
     }

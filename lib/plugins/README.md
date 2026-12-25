@@ -38,6 +38,9 @@ request core checks, in order:
 
 The menu uses the same decision (`Registry::plugins()`), so a plugin that is
 not available has no menu entry and no working links, including saved links.
+Sidebar and `destinationUrl()` links to a delegated action also check the
+session's investigator selection and the actor's current level, as the request
+does. An account session without its credential gets no plugin links.
 The browser supplies only the plugin ID and the action name; the handler class
 always comes from the manifest.
 
@@ -146,7 +149,16 @@ The installer records a boolean per package under `permissionProviders` in
 the same deployment file as the version map. With the policy procedure absent,
 a missing ordinary package recorded as false does not block unrelated actions.
 A missing provider or an unreadable package without a recorded role keeps
-managed actions closed. Reinstall legacy records to populate their roles.
+managed actions closed. The PHP error log then has a "managed actions closed"
+line naming each responsible package, its version and the reason.
+
+Records made before roles existed have none. Run `install` again with the same
+ID and version to add the role. `install` validates the manifest first, so it
+refuses a legacy package whose manifest this host no longer accepts, such as
+one without `delegation`. Stage and install a corrected version, which keeps
+its enablement, or run `remove ID`. Removal keeps the package files and data,
+and a later install starts disabled.
+
 If a database-backed actor's effective level changes between the identity
 and policy lookups, start a new request before evaluating permissions again.
 An invalid investigator selection blocks delegated actions only. Actor-only
@@ -283,6 +295,15 @@ selected scope, and preserve ownership. Authenticate database operations as
 the actor. Keep the actor and owner distinct in audit records. Core logs a
 delegated POST attempt with both IDs and the operation ID when supplied.
 The database or handler must record the outcome.
+
+An account session is one whose sign-in opened a database session and stored
+its credential in `$_SESSION['actor_token']`. The sign-in in this repository
+(`checkuser.php`) is classic and does not, so `hasActorSession()` is false,
+`callAsActor()` refuses and levels come from `people.userlevel`. The producer is
+the account sign-in proposed in ehb54/us3lims_dbinst#98, which calls
+`account_session_open` or `account_session_open_pam` and also sets
+`stored_userlevel`. It needs the account procedures from ehb54/us3_sql#59,
+including `account_effective_level`.
 
 Use `csrfField()` on every form. In packages with delegated actions the token
 binds the instance, package, actor and selection to the session. Reload forms

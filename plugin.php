@@ -21,15 +21,16 @@ require_once __DIR__ . '/lib/plugins/bootstrap.php';
 require_once __DIR__ . '/lib/identity.php';
 
 use USLIMS\Plugin\Host\Dispatcher;
+use USLIMS\Plugin\Host\HostConfig;
 use USLIMS\Plugin\Host\RequestContext;
 use USLIMS\Plugin\Host\IdentityRefused;
 
 /** Error page in the LIMS layout; reasons go to the log only. */
-function plugin_error_page( int $status, string $reason, string $plugin, string $allow = 'GET' )
+function plugin_error_page( int $status, string $reason, string $plugin, string $allow = 'GET', bool $form = false )
 {
   global $common_dir;
   if ( $reason !== '' )
-    error_log( "plugin.php: $status $plugin: $reason" );
+    error_log( "plugin.php: $status $plugin: " . HostConfig::logText( $reason ) );
   http_response_code( $status );
   if ( $status === 405 )
     header( 'Allow: ' . $allow );
@@ -37,9 +38,9 @@ function plugin_error_page( int $status, string $reason, string $plugin, string 
   $messages = array(
     400 => 'The request is not valid.',
     401 => 'Please log in to continue.',
-    403 => $reason === IdentityRefused::class
-      ? 'You do not have permission to perform this action with the current selection.'
-      : 'The form could not be accepted. Reload the page and submit it again.',
+    403 => $form
+      ? 'The form could not be accepted. Reload the page and submit it again.'
+      : 'You do not have permission to perform this action. If you selected another investigator, check the selection.',
     404 => 'The requested page was not found.',
     405 => 'This page does not accept that kind of request.',
     500 => 'The request could not be completed.',
@@ -67,7 +68,7 @@ catch ( Throwable $e )
 
 if ( $route->status !== 200 )
 {
-  plugin_error_page( $route->status, $route->reason, $requested_plugin, $route->allow !== '' ? $route->allow : 'GET' );
+  plugin_error_page( $route->status, $route->reason, $requested_plugin, $route->allow !== '' ? $route->allow : 'GET', $route->formRefused );
 }
 else if ( $route->asset !== '' )
 {
@@ -116,14 +117,13 @@ else
     $state_dir = function () use ( $state, $plugin_id ) {
       return $state->pluginDir( $plugin_id );
     };
-    $actorToken = $_SESSION['actor_token'] ?? null;
-    if ( ( $actorToken !== null || isset( $_SESSION['stored_userlevel'] ) ) &&
-         ( !is_string( $actorToken ) || $actorToken === '' ) )
+    if ( Dispatcher::lacksActorToken( $_SESSION ) )
       throw new IdentityRefused( 'Missing account session' );
     $context = new RequestContext( $plugin_id, (string) $registry->state()->instanceId(),
                                    $login_id, $link, Dispatcher::formToken( $_SESSION, $route->plugin->manifest ),
                                    $route->operationId, $confirmer, $state_dir, $registry,
-                                   $route->investigatorId, $actorToken );
+                                   $route->investigatorId, $_SESSION['actor_token'] ?? null,
+                                   Dispatcher::usableSelection( $_SESSION ) );
     // Release the session lock before plugin work; session writes after this are discarded.
     session_write_close();
     if ( $context->isDelegated() )
@@ -173,11 +173,11 @@ else
     $context = null;
     if ( headers_sent() )
     {
-      error_log( "plugin.php: {$route->plugin->id} failed after output: " . $e->getMessage() );
+      error_log( "plugin.php: {$route->plugin->id} failed after output: " . HostConfig::logText( $e->getMessage() ) );
       exit();
     }
     header_remove();
-    plugin_error_page( $e instanceof IdentityRefused ? 403 : 500, get_class( $e ), $route->plugin->id );
+    plugin_error_page( $e instanceof IdentityRefused ? 403 : 500, get_class( $e ) . ': ' . $e->getMessage(), $route->plugin->id );
   }
 
   if ( $context !== null && $context->page() !== null )
