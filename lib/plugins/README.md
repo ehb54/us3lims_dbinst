@@ -136,10 +136,14 @@ and other entry points must enforce their own authorization.
 A policy provider declares `permissionProvider: true` and installs the
 read-only procedure `lims_plugin_permissions(personID)` in the instance
 database. The ID comes from the server login. Return a single result set.
-The first row contains `personID` and `effective_level`. Following rows carry
-one resolved override per `permission_key`, with `allowed` equal to 0 or 1.
-Omitted keys inherit the manifest defaults. The host checks the actor's
-account separately and caches decisions only within the request.
+The first row contains `personID` and `effective_level`. Return it for every
+active account, including level 0: without a level the host closes all managed
+actions for that person. Following rows carry one resolved override per
+`permission_key`, with `allowed` equal to 0 or 1. Omitted keys inherit the
+manifest defaults. Overrides cannot deny level 5 a provider's own permission
+when its manifest lists level 5, so a mistaken policy can be corrected.
+The host checks the actor's account separately and caches decisions only
+within the request.
 
 A classic installation with no provider and no such procedure uses the
 actor's current level and manifest defaults. A missing procedure with a

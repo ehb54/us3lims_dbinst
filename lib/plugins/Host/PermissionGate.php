@@ -77,7 +77,13 @@ final class PermissionGate
     }
     if ( $this->level === null )
       return false;
-    return $this->rules[$key] ?? in_array( $this->level, $catalog[$key]['levels'], true );
+    $default = in_array( $this->level, $catalog[$key]['levels'], true );
+    // A published rule cannot take the policy editor away from level 5, so a
+    // mistaken policy can always be corrected.
+    if ( $default && $this->level === 5 &&
+         $this->registry->plugins()[$catalog[$key]['plugin']]->manifest->permissionProvider )
+      return true;
+    return $this->rules[$key] ?? $default;
   }
 
   private function load(): void
