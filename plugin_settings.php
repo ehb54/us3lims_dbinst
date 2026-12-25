@@ -2,13 +2,13 @@
 /*
  * plugin_settings.php
  *
- * Instance administrators: the instance ID, the plugin license key and
- * enablement of installed plugins. Package installation is a deployment step
- * (tools/lims_plugins.php), not a web action.
+ * Instance administrators (levels 0, 4 and 5): the instance ID, the plugin
+ * license key, enablement, and installing packages already staged on the server.
+ * Staging code and updating an installed package are deployment steps.
  */
 include_once 'checkinstance.php';
 
-if ( (int) ( $_SESSION['loginID'] ?? 0 ) <= 0 || ( $_SESSION['userlevel'] ?? 0 ) < 4 || ( $_SESSION['instance'] ?? '' ) !== $dbname )
+if ( (int) ( $_SESSION['loginID'] ?? 0 ) <= 0 || !in_array( (string) ( $_SESSION['userlevel'] ?? '' ), array( '0', '4', '5' ), true ) || ( $_SESSION['instance'] ?? '' ) !== $dbname )
 {
   header( 'Location: index.php' );
   exit();
@@ -78,6 +78,26 @@ if ( $_SERVER['REQUEST_METHOD'] === 'POST' )
         $event = 'license_removed';
         $notice = 'License key removed.';
       }
+      else if ( isset( $_POST['install'] ) )
+      {
+        $id = is_string( $_POST['package'] ?? null ) ? $_POST['package'] : '';
+        $version = is_string( $_POST['version'] ?? null ) ? $_POST['version'] : '';
+        $manifest = $registry->stagedPackages()[$id][$version]['manifest'] ?? null;
+        if ( !$manifest )
+          throw new RuntimeException( 'this package is not ready to install' );
+        if ( $manifest->permissionProvider )
+        {
+          // Without its procedure, recording a provider would close every managed plugin action.
+          include 'db.php';
+          $found = $link->query( "SELECT 1 FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()"
+                               . " AND ROUTINE_TYPE = 'PROCEDURE' AND ROUTINE_NAME = 'lims_plugin_permissions'" );
+          if ( !$found || !$found->num_rows )
+            throw new RuntimeException( 'run the database updates for this package first' );
+        }
+        $state->recordSet( $state->deployment(), array( $id => $version ), array( $id => $manifest->permissionProvider ) );
+        $event = 'plugin_installed';
+        $notice = "Installed $id $version. It stays off until you enable it.";
+      }
       else if ( isset( $_POST['plugin_id'], $_POST['enable'] ) )
       {
         $id = (string) $_POST['plugin_id'];
@@ -100,8 +120,10 @@ if ( $_SERVER['REQUEST_METHOD'] === 'POST' )
   {
     $entry = array( 'time' => gmdate( 'c' ), 'instance' => $dbname, 'loginID' => (int) $_SESSION['loginID'],
                     'event' => $event );
-    if ( in_array( $event, array( 'plugin_enabled', 'plugin_disabled', 'diagnostics_run' ), true ) )
+    if ( in_array( $event, array( 'plugin_enabled', 'plugin_disabled', 'plugin_installed', 'diagnostics_run' ), true ) )
       $entry['plugin'] = $id;
+    if ( $event === 'plugin_installed' )
+      $entry['version'] = $version;
     error_log( 'plugin_settings.php: ' . json_encode( $entry ) );
   }
   $_SESSION['plugin_settings_notice'] = array( $event !== null, $notice );

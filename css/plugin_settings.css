@@ -55,6 +55,10 @@
 #content .plugin-info button[name=diagnose] { color: white; background: var(--plugin-info); border-color: var(--plugin-info); }
 .plugin-info button[name=enable] { margin-left: auto; }
 .plugin-info button:hover { text-decoration: underline; }
+.plugin-staged ul { list-style: none; padding: 0; }
+.plugin-staged li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 8px 14px; border: 1px solid #657789; margin-top: -1px; }
+.plugin-staged li form { margin-left: auto; }
+.plugin-staged button { cursor: pointer; padding: 6px 12px; border-radius: 4px; border: 1px solid #9cb2c6; background: white; color: #264766; font-weight: bold; }
 .plugin-settings textarea { box-sizing: border-box; }
 @media (max-width: 850px) {
   .plugin-settings .plugin-summary { grid-template-columns: repeat(2, 1fr); }

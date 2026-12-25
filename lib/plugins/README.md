@@ -428,17 +428,24 @@ packages exactly as the web tier does and creates state the pool can write.
 `aucsol_playbooks/lims-plugins.yml` performs these steps; it is optional and separate
 from the base installation.
 
-An administrator (user level 4 or 5) then opens **Plugin Management**
+An administrator (user level 0, 4 or 5) then opens **Plugin Management**
 (`plugin_settings.php`), sends the instance ID to the vendor, pastes the
 license key and enables the plugin.
+
+Plugin Management also lists packages that are extracted under the plugin root
+but not recorded for the instance, and can install them. The page never uploads
+code or runs SQL, so run a package's database updates first. It refuses a
+permission provider until `lims_plugin_permissions` exists, because recording
+one without it closes every managed action. Use the deployment tool to change
+the version of an installed plugin.
 
 Installing another version of a recorded plugin preserves enablement.
 `remove ID` disables and unregisters it, leaving package files and instance
 data intact. A fresh install requires an administrator to enable it again.
 
 Successful settings changes write a JSON event to the PHP error log with
-UTC time, database name, administrator login ID, operation and, for toggles,
-plugin ID. License contents are never included. Retention follows the site's
+UTC time, database name, administrator login ID, operation and, where one
+applies, plugin ID and installed version. License contents are never included. Retention follows the site's
 log configuration. This is an operational record, not a regulated audit trail.
 
 ## License keys

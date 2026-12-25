@@ -70,7 +70,7 @@ if ( $userlevel >= 4 )
                  . ( $dispatch_open > 0 ? " <span class='text-red'>($dispatch_open open)</span>" : '' ) . "</a>\n";
 }
 
-$plugin_settings_link = $plugins_provisioned && $userlevel >= 4
+$plugin_settings_link = $plugins_provisioned && in_array( (int) $userlevel, array( 0, 4, 5 ), true )
   ? "  <a href='https://$org_site/plugin_settings.php'>Plugin Management</a>\n" : '';
 
 $monitor_menu = <<<HTML
@@ -181,7 +181,7 @@ else if ( $userlevel == 0 )  // level 0 = user administrator
   <h4>Navigation</h4>
   <a href="https://$org_site/index.php">Welcome!</a>
   <a href='https://$org_site/admin_links.php'>Admin Info</a>
-  $navigation_links
+$plugin_settings_link  $navigation_links
   $projects_menu
   $general_menu_1
 

@@ -157,6 +157,44 @@ final class Registry
     return $this->plugins;
   }
 
+  /**
+   * Packages on the server that this instance has not recorded, by ID and version.
+   * A package this host cannot use has a null manifest and the reason.
+   *
+   * @return array<string,array<string,array{manifest:?Manifest,reason:string}>>
+   */
+  public function stagedPackages(): array
+  {
+    $root = $this->config->pluginRoot;
+    $recorded = $this->state->deployment();
+    $out = array();
+    $files = array_merge( glob( "$root/*/composer.json" ) ?: array(), glob( "$root/*/*/composer.json" ) ?: array() );
+    foreach ( $files as $file )
+    {
+      list( $id, $version ) = explode( '/', substr( $file, strlen( $root ) + 1 ) );
+      if ( $version === 'composer.json' )
+      {
+        $data = json_decode( (string) @file_get_contents( $file ), true );
+        $version = $data['version'] ?? null;
+      }
+      if ( !Manifest::isPluginId( $id ) || isset( $recorded[$id] ) || !is_string( $version ) ||
+           !preg_match( '/^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/D', $version ) || strpos( $version, '..' ) !== false )
+        continue;
+      try
+      {
+        $out[$id][$version] = array( 'manifest' => Manifest::load( $this->packageDir( $id, $version ), $id, $version ), 'reason' => '' );
+      }
+      catch ( ManifestException $e )
+      {
+        $out[$id][$version] = array( 'manifest' => null, 'reason' => $e->getMessage() );
+      }
+    }
+    foreach ( $out as $id => $versions )
+      uksort( $out[$id], function ( $a, $b ) { return version_compare( (string) $b, (string) $a ); } );
+    ksort( $out, SORT_STRING );
+    return $out;
+  }
+
   /** The plugin's status when it may run now, otherwise null. */
   public function available( string $id ): ?PluginStatus
   {

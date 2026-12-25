@@ -30,7 +30,7 @@ $results = array( 'ok' => 'Pass', 'warning' => 'Warning', 'error' => 'Failed' );
   </dl>
   <h2>Plugin status</h2>
   <?php if ( !$plugins ): ?>
-    <p>No plugin packages are recorded for this instance. Install packages with the deployment tool.</p>
+    <p>No plugin packages are recorded for this instance. Install one from the list below, or with the deployment tool.</p>
   <?php else: ?>
     <p>Expand a plugin for installation details and health checks. Results older than five minutes are marked stale.</p>
     <div class="plugin-columns" aria-hidden="true"><span>Plugin / version</span><span>Availability</span><span>Readiness</span></div>
@@ -70,7 +70,11 @@ $results = array( 'ok' => 'Pass', 'warning' => 'Warning', 'error' => 'Failed' );
             <?php if ( $p->available() && $p->manifest->health ): ?>
               <button type="submit" name="diagnose" value="<?= $h( $p->id ) ?>">Run diagnostics</button>
             <?php endif; ?>
-            <?php if ( $p->available() && $p->manifest->settings ): ?>
+            <?php
+              // Level 0 gets the link where the package's defaults admit it. Core still checks the request.
+              $permission = $p->available() && $p->manifest->settings ? $p->manifest->actionPermissions[$p->manifest->settings] ?? null : null;
+              if ( $p->available() && $p->manifest->settings && ( (int) $_SESSION['userlevel'] > 0 ||
+                   ( $permission && in_array( 0, $p->manifest->permissions[$permission]['levels'], true ) ) ) ): ?>
               <a href="plugin.php?plugin=<?= $h( $p->id ) ?>&amp;action=<?= $h( $p->manifest->settings ) ?>">Settings</a>
             <?php endif; ?>
             <?php if ( $p->installed || $p->enabled ): ?>
@@ -82,3 +86,26 @@ $results = array( 'ok' => 'Pass', 'warning' => 'Warning', 'error' => 'Failed' );
     <?php endforeach; ?>
   <?php endif; ?>
 </section>
+<?php if ( $staged = $registry->stagedPackages() ): ?>
+<section class="plugin-staged">
+  <h2>Install a plugin</h2>
+  <p>These packages are on the server but not installed here. Run a package's database updates first. A new plugin stays off until you enable it.</p>
+  <ul>
+    <?php foreach ( $staged as $id => $versions ): foreach ( $versions as $version => $package ): ?>
+      <li>
+        <b><?= $h( $package['manifest']->menu['label'] ?? $id ) ?></b> <small><?= $h( "$id $version" ) ?></small>
+        <?php if ( $package['manifest'] ): ?>
+          <form method="post">
+            <?= $csrf ?>
+            <input type="hidden" name="package" value="<?= $h( $id ) ?>" />
+            <input type="hidden" name="version" value="<?= $h( $version ) ?>" />
+            <button type="submit" name="install" value="1" aria-label="Install <?= $h( "$id $version" ) ?>">Install</button>
+          </form>
+        <?php else: ?>
+          <span>Cannot be installed: <?= $h( $package['reason'] ) ?></span>
+        <?php endif; ?>
+      </li>
+    <?php endforeach; endforeach; ?>
+  </ul>
+</section>
+<?php endif; ?>
