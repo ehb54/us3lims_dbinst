@@ -16,8 +16,6 @@ if ( ($_SESSION['userlevel'] < 3) )    // super, admin and super admin only
 include 'config.php';
 include 'db.php';
 include 'lib/selectboxes.php';
-// ini_set('display_errors', 'On');
-
 
 // Start displaying page
 $page_title = "Select Another User";
@@ -32,8 +30,8 @@ include 'header.php';
 <?php
   if ( isset( $_POST['personID'] ) )
   {
-    $text  = person_select( $link, 'personID', $_POST['personID'] );
-    $text .= change_person_info( $link, $_POST['personID'] );
+    $message = change_person_info( $link, $_POST['personID'] );
+    $text = person_select( $link, 'personID', $_SESSION['id'] ) . $message;
   }
 
   else if ( isset( $_GET['restore'] ) &&
@@ -73,36 +71,22 @@ function clear_queue() {
 // Function to update user session variables and display info
 function change_person_info( $link, $personID )
 {
+  // Match the level ceiling in person_select and leave the current selection
+  // and its queued work untouched if the requested account is unavailable.
+  $personID = is_string( $personID ) || is_int( $personID )
+    ? filter_var( $personID, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
+  $query = "SELECT fname, lname, phone FROM people WHERE personID = ? AND activated = 1 AND account_enabled = 1";
+  if ( $_SESSION['userlevel'] < 4 )
+    $query .= " AND userlevel <= 3";
+  $message = "<p class='message'>That investigator is unavailable. Your selection has not changed.</p>";
+  if ( !$personID || !( $stmt = mysqli_prepare( $link, $query ) ) )
+    return $message;
+  $stmt->bind_param( 'i', $personID );
+  $found = $stmt->execute() && $stmt->bind_result( $fname, $lname, $phone ) && $stmt->fetch();
+  $stmt->close();
+  if ( !$found )
+    return $message;
   clear_queue();
-  $query  = "SELECT fname, lname, phone, clusterAuthorizations " .
-            "FROM people " .
-            "WHERE personID = ? ";
-
-  // Prepared statement
-  if ($stmt = mysqli_prepare($link, $query)) {
-   $stmt->bind_param('i', $personID);
-   $stmt->execute();
-   $stmt->store_result();
-   $num_of_rows = $stmt->num_rows;
-   $stmt->bind_result($fname, $lname, $phone, $clusterAuthorizations);
-   $stmt->fetch();
-
-   $stmt->free_result();
-   $stmt->close();
-  }
-
-  /* This code was replace by the prepared statement above
-  $result = mysqli_query($link, $query)
-            or die( "Query failed : $query<br />\n" . mysqli_error($link) );
-  $row    = mysqli_fetch_assoc($result);
-
-  // Register the variables:
-
-  foreach( $row AS $key => $val )
-  {
-     $$key = stripslashes( $val );
-  }
-  */
 
   // The loginID, email and userlevel don't change, even if working
   // on behalf of another
@@ -121,7 +105,7 @@ function change_person_info( $link, $personID )
   $row    = mysqli_fetch_assoc($result);
   foreach( $row AS $key => $val )
   {
-     $$key = stripslashes( $val );
+     $$key = stripslashes( (string) $val );
   }
   $clusterAuth = array();
   $clusterAuth = explode(":", $clusterAuthorizations );
@@ -165,19 +149,6 @@ function restore_info($link)
    $stmt->free_result();
    $stmt->close();
   }
-
-  /* This code was replace by the prepared statement above
-  $result = mysqli_query($link, $query)
-            or die( "Query failed : $query<br />\n" . mysqli_error($link) );
-  $row    = mysqli_fetch_assoc($result);
-
-  // Register the variables:
-
-  foreach( $row AS $key => $val )
-  {
-     $$key = stripslashes( $val );
-  }
-  */
 
   // The loginID, email and userlevel don't change, even if working
   // on behalf of another
