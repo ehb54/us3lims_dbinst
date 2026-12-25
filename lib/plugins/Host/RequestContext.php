@@ -55,6 +55,11 @@ final class RequestContext implements Context
     return $this->instanceId;
   }
 
+  public function licenseCoverage(): ?array
+  {
+    return $this->registry ? $this->registry->licenseCoverage( $this->pluginId ) : null;
+  }
+
   public function loginId(): int
   {
     return $this->identity->loginId();

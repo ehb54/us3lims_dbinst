@@ -9,6 +9,14 @@ interface Context
   /** Stable per-instance ID from the instance's plugin settings. */
   public function instanceId(): string;
 
+  /**
+   * This plugin's cover under the instance's active license key: the end as a UTC Unix time and
+   * the SHA-256 of the key. Null when no active key covers it. Since revision 2.
+   *
+   * @return array{expiresAt:int,digest:string}|null
+   */
+  public function licenseCoverage(): ?array;
+
   /** The signed-in person's actual loginID; never a delegated investigator. */
   public function loginId(): int;
 

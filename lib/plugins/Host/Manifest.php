@@ -11,7 +11,7 @@ final class ManifestException extends \RuntimeException
 final class Manifest
 {
   const API = 1;
-  const API_REVISION = 1;
+  const API_REVISION = 2;
   const FIELDS = array( 'api', 'apiRevision', 'id', 'actions', 'menu', 'stylesheets', 'scripts',
                         'delegation', 'delegationPermission', 'permissions', 'permissionProvider', 'health', 'settings' );
 

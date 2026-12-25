@@ -118,6 +118,16 @@ final class Registry
     return $this->license = array( 'status' => $status, 'reason' => $reasons[ $status ], 'license' => $license );
   }
 
+  /** @return array{expiresAt:int,digest:string}|null the active key's cover for one plugin */
+  public function licenseCoverage( string $id ): ?array
+  {
+    $license = $this->licenseState();
+    if ( $license['status'] !== License::VALID || !$license['license']->covers( $id ) )
+      return null;
+    return array( 'expiresAt' => $license['license']->expiresAt,
+                  'digest' => hash( 'sha256', trim( (string) $this->state->licenseToken() ) ) );
+  }
+
   /** @return array<string,PluginStatus> every deployment-recorded plugin */
   public function plugins(): array
   {

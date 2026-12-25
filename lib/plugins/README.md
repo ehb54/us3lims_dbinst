@@ -90,7 +90,7 @@ underscores or hyphens. Only the filename may contain dots, separating nonempty
 parts. For example, `assets/app.min.js` is valid. Both `assets/App.css` and
 `dist/v1.2/app.js` make the package unavailable.
 
-### API v1 revision 1
+### API v1 revisions
 
 The host publishes `Manifest::API` and `Manifest::API_REVISION`. A package
 sets `extra.lims.api` to 1 and may require a positive integer minimum in
@@ -100,8 +100,13 @@ field directly under `extra.lims` before loading handlers. Keep unrelated
 Composer metadata outside that object. Additive features increase the revision.
 Breaking changes require a new API major.
 
+| Revision | Adds |
+|---|---|
+| 1 | Revision checks, health checks, a settings action and permissions |
+| 2 | `licenseCoverage()` |
+
 Use revision-aware installation tooling before distributing a package that
-requires revision 1. Earlier hosts may ignore unknown fields. Upgrade the host
+requires a revision. Earlier hosts may ignore unknown fields. Upgrade the host
 first and keep its release identity for reproducibility.
 
 ## Configurable permissions
@@ -328,6 +333,7 @@ for their declared method. `$query` is the GET parameters without `plugin` and
 | Method | Value |
 |---|---|
 | `instanceId()` | The instance's stable plugin ID |
+| `licenseCoverage()` | `expiresAt` (UTC Unix time) and `digest` (SHA-256 of the key) while the active license key covers this plugin, otherwise null |
 | `loginId()` | The signed-in person's actual `loginID`, never a delegated investigator |
 | `currentUser()`, `userLevel()` | Active actor's personID, fname, lname and userlevel, or just the level. Core uses account_effective_level for account sessions and the stored level for classic logins |
 | `investigatorId()`, `investigator()`, `isDelegated()` | Data owner ID, active person's personID/fname/lname, and whether this action works for another person |
