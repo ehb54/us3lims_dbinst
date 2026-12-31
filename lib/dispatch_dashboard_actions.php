@@ -76,6 +76,6 @@ function dispatch_dashboard_schema_messages( $link, $glink, $dbname, $gdb )
   $gfac = $glink ? dispatch_schema_problems( $glink, $gdb, dispatch_gfac_tables() ) : array();
   if ( $gfac )
     $messages[] = 'The dispatch worker cannot run: ' . implode( '; ', $gfac )
-                . '. Give the gfac account CREATE on gfac and run uslims_upgrade.php --apply on the LIMS host.';
+                . '. Give the job-tracking database account (gfac) CREATE on the gfac database and run uslims_upgrade.php --apply on the LIMS host.';
   return $messages;
 }

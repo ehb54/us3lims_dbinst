@@ -214,8 +214,9 @@ and only code that opens the global database failed, later, at
 `mysqli_connect`. Login and ordinary pages kept working.
 
 The loader validates the file before publishing any value and fails with
-`credential INI file is missing or unreadable` or `credential INI has no gfac
-password`. Nothing catches it, so every web request and CLI invocation for
+`credential INI file is missing or unreadable` or
+`credential INI has no job-tracking database password`. Nothing catches it, so
+every web request and CLI invocation for
 that instance fails at once. A deployment that cannot read its credentials is
 broken, and the loader says so rather than presenting a portal whose queue
 pages happen to be down.

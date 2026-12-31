@@ -155,7 +155,7 @@ else
    echo "Queue Status            : $queueStatus\n";
    echo "Last Message            : $lastMessage\n";
    echo "Update Time             : $updateTime\n";
-   echo "GFAC ID                 : $gfacID\n";
+   echo "Job ID                  : $gfacID\n";
    echo "Wall Time               : $wallTime\n";
    echo "CPU Time                : $CPUTime\n";
    echo "CPU Count               : $CPUCount\n";
