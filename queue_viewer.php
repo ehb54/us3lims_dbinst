@@ -275,6 +275,8 @@ function updateLimsStatus( $gfacID, $job, $status, $message )
   // Using credentials that will work for all databases
   $upasswd = $configs[ 'us3php' ][ 'password' ];
   $us3link = mysqli_connect( $dbhost, 'us3php', $upasswd, $db );
+  if ( $us3link )
+    attribute_page_writes( $us3link );
   if ( ! $us3link ) return false;
 
   // A null status updates lastMessage while preserving queueStatus.
