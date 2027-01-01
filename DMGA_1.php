@@ -39,6 +39,7 @@ include 'db.php';
 include 'lib/utility.php';
 include 'lib/payload_manager.php';
 include 'lib/controls.php';
+include_once 'lib/cosed_check.php';
 
 // Make sure the advancement level is set
 $advanceLevel = $_SESSION['advancelevel'] ?? 0;
@@ -58,6 +59,8 @@ if ( $separate_datasets == 1  &&  $num_datasets > 1 )
 
 // Create the payload manager
 $payload  = new Payload_DMGA( $_SESSION );
+$cosed_refused = $_SESSION['cosed_refusal'] ?? '';
+unset( $_SESSION['cosed_refusal'] );
 
 // Now let's see if the "last"/"TIGRE" button has been pressed
 //if ( isset($_POST['last'])  ||
@@ -120,6 +123,14 @@ if ( isset($_POST['TIGRE']) )
   $payload->acquirePostedData( $dataset_id, $num_datasets );
   $payload->save();
 
+  $cosed_refused = cosed_submission_refusal( $payload->get( 'method' ), $payload->get_array( 'dataset' ) );
+  if ( $cosed_refused !== '' )
+  {
+    $_SESSION['cosed_refusal'] = $cosed_refused;
+    header( 'Location: DMGA_1.php' );
+    exit();
+  }
+
   header( "Location: DMGA_2.php" );
   exit();
 }
@@ -175,6 +186,7 @@ if ( isset($_SESSION['edit_select_type'])  &&
   <h1 class="title"><?php echo $page_title; ?></h1>
   <!-- Place page content here -->
   <?php echo $new_noise; ?>
+  <?php echo $payload->cosed_form_notice( $cosed_refused ); ?>
 
 <div>
 <form action="<?php echo $_SERVER['PHP_SELF']; ?>" method="post"

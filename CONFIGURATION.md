@@ -334,3 +334,47 @@ Before activating an instance:
 8. refresh cluster health with `cluster_status.php`, then confirm the intended
    clusters are selectable rather than greyed out.
 
+## ASTFVM and co-sedimenting buffer components
+
+The **Radial Grid** setting on the analysis pages offers ASTFEM
+(`radial_grid = 0`, the default) and ASTFVM (`radial_grid = 4`). ASTFEM is the
+faster solver and suits ordinary buffers. ASTFVM is needed to simulate the
+density and viscosity gradients of co-sedimenting or co-diffusing buffer
+components. It does not model reacting species.
+
+A dataset whose buffer has such components is always submitted with
+`radial_grid = 4` and `time_grid = 1` (the moving, ASTFEM, time grid), whatever
+the page says. Other datasets keep the chosen grids. The 2DSA, 2DSA custom grid
+and PCSA pages name the affected datasets above the form. The GA and DMGA pages
+say there that the job cannot be submitted.
+
+Both of these must be in place for the components to take effect:
+
+- the `buffercosedLink` table in the instance database (`ehb54/us3_sql#65`).
+  A database without it is tolerated (MariaDB error 1146): its buffers have no
+  components.
+- a `us_mpi_analysis` with co-sedimenting buffer support
+  (`ehb54/ultrascan3#753`) on every cluster that takes these jobs. An older one
+  does not read the components from the job.
+
+These submissions are refused:
+
+- GA and DMGA with co-sedimenting buffer components;
+- co-sedimenting buffer components with a nonzero buffer compressibility;
+- a compressibility that is not a finite number, with or without components;
+- multi-speed data with a component whose `s` is not 0. Components that only
+  diffuse (`s = 0`) are allowed;
+- a component record that `us_mpi_analysis` cannot read: no name; `conc`, `s`,
+  `D` or `vbar` not a finite number; `conc` or `D` negative; `dens` or `visc`
+  not exactly 6 finite numbers;
+- a component name twice in one layer (upper or lower; case counts), or one GUID
+  on two component names.
+
+Watch the requested walltime. `us3lims_common` does not scale it for ASTFVM,
+which can be 5 to 8 times slower than ASTFEM. Unless the cluster's entry in
+`global_config.php` says otherwise, a job asks for three times the `maxwall()`
+estimate, so a minimal one-dataset 2DSA job asks for 15 minutes. To allow more,
+set `wall_override` (a fixed number of minutes) or `usemaxtime` (always request
+`maxtime`; with `maxtime = 0`, no limit) for that cluster. Both apply to every
+job on the cluster. Estimates and overrides are capped by a nonzero `maxtime`.
+
