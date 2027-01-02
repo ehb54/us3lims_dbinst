@@ -107,7 +107,7 @@ while ( list( $analysisID, $gfacID, $us3_db, $cluster, $status, $clusterExecutin
 }
 $batch_results = array();
 foreach ( $gfac_IDs_per_db as $us3_db => $gfacIDs ) {
-    // gfacIDs are strings (Airavata IDs are not numeric), so quote each one
+    // gfacIDs are strings, so quote each one
     $db_gfacIDs = implode(',', array_map(function($id) use ($globaldb) {
         return "'" . mysqli_real_escape_string($globaldb, $id) . "'";
     }, array_unique($gfacIDs)));

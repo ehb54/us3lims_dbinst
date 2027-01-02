@@ -546,10 +546,10 @@ else
   elseif ( !isset( $parsed[ 'gfac' ][ 'password' ] ) ||
            !is_string( $parsed[ 'gfac' ][ 'password' ] ) ||
            $parsed[ 'gfac' ][ 'password' ] === '' )
-    check_fail( 'credential file has a gfac password',
+    check_fail( 'credential file has a job-tracking database password',
                 'migrated instances fail every request without it' );
   else
-    check_pass( 'credential file has a gfac password' );
+    check_pass( 'credential file has a job-tracking database password' );
 
   /*
    * The file is resolved from the us3 account's home while web requests
@@ -1359,7 +1359,7 @@ foreach ( $overlays as $instance )
                       . ' on ' . $effective[ 'dbhost' ] );
       $connect[ 'data' ][ 'global' ]
         ? check_pass( 'global database connects' )
-        : check_fail( 'global database connects', 'gfac' );
+        : check_fail( 'global database connects', 'job-tracking database' );
     }
   }
 }
@@ -1903,17 +1903,17 @@ if ( $deep )
   if ( !$probe[ 'ok' ] )
     check_fail( 'dispatch database checks run', $probe[ 'error' ] );
   elseif ( $probe[ 'data' ][ 'connect' ] !== '' )
-    check_fail( 'the daemon account connects to gfac', $probe[ 'data' ][ 'connect' ] );
+    check_fail( 'the daemon account connects to the job-tracking database', $probe[ 'data' ][ 'connect' ] );
   else
   {
     $d = $probe[ 'data' ];
     $d[ 'gfac' ]
-      ? check_fail( 'gfac dispatch tables', implode( '; ', $d[ 'gfac' ] ) . '; run uslims_upgrade.php' )
-      : check_pass( 'gfac dispatch tables' );
+      ? check_fail( 'job-tracking database dispatch tables', implode( '; ', $d[ 'gfac' ] ) . '; run uslims_upgrade.php' )
+      : check_pass( 'job-tracking database dispatch tables' );
     $d[ 'instances' ]
-      ? check_fail( 'instance dispatch tables on the gfac server', implode( ', ', $d[ 'instances' ] )
+      ? check_fail( 'instance dispatch tables on the job-tracking database server', implode( ', ', $d[ 'instances' ] )
                     . ' lack them or are on another server; run uslims_upgrade.php' )
-      : check_pass( 'instance dispatch tables on the gfac server' );
+      : check_pass( 'instance dispatch tables on the job-tracking database server' );
     $beat = $d[ 'heartbeat' ];
     $last = $beat[ 'age' ] === null ? 'never recorded' : "last {$beat['age']} s ago";
     if ( $beat[ 'ok' ] )

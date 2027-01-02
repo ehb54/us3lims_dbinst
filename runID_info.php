@@ -718,7 +718,7 @@ HTML;
     <thead>
       <tr><th>ID</th>
           <th>Request ID</th>
-          <th>gfac ID</th>
+          <th>Job ID</th>
           <th>Status</th>
           <th>Updated</th>
       </tr>
@@ -769,9 +769,9 @@ HTML;
   $text .= <<<HTML
   <div id='GFAC'>
   <table cellspacing='0' cellpadding='0' class='admin'>
-  <caption>GFAC Status&emsp;&emsp;&emsp;<a href='#top'>Top</a></caption>
+  <caption>Job Status&emsp;&emsp;&emsp;<a href='#top'>Top</a></caption>
   <thead>
-    <tr><th>gfacID</th>
+    <tr><th>Job ID</th>
         <th>Cluster</th>
         <th>DB</th>
         <th>Status</th>
@@ -821,7 +821,7 @@ HTML;
   $text .= "</tbody>\n\n" .
            "</table>\n</div>\n";
   $toc .= <<<HTML
-    <li><a href='#GFAC'>GFAC Status</a></li>
+    <li><a href='#GFAC'>Job Status</a></li>
 HTML;
 
   mysqli_close( $globaldb );
@@ -929,9 +929,11 @@ HTML;
 
 HTML;
 
+  $labels = array( 'gfacID' => 'Job ID', 'gfacStatus' => 'Job Status' );
   foreach ($row as $key => $value)
   {
-    $text .= "  <tr><th>$key</th><td>$value</td></tr>\n";
+    $label = $labels[$key] ?? $key;
+    $text .= "  <tr><th>$label</th><td>$value</td></tr>\n";
   }
 
   if ( $queue_msgs !== false )

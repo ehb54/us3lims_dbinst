@@ -244,7 +244,7 @@ function cancelLocalJob( $gfacID, $cluster )
       );
    }
 
-   elog( "$self gfacID $gfacID cluster $cluster" );
+   elog( "$self Job ID $gfacID cluster $cluster" );
 
    // Escape the job ID for the remote shell, in addition to remote_exec's
    // quoting of the local SSH command.
@@ -257,7 +257,7 @@ function cancelLocalJob( $gfacID, $cluster )
 
    $cancel = cancel_outcome_from_result( $res, $cluster );
 
-   elog( "$self gfacID $gfacID {$cancel['outcome']} after {$res['attempts']} attempt(s)"
+   elog( "$self Job ID $gfacID {$cancel['outcome']} after {$res['attempts']} attempt(s)"
          . " [{$res['class']} exit {$res['exit_code']}]: {$cancel['message']}" );
 
    return $cancel;
