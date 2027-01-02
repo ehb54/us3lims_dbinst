@@ -6,7 +6,11 @@
  *
  */
 
-session_start();
+// checkinstance.php (not a bare session_start()): sets the same Secure/
+// HttpOnly/SameSite cookie flags and HTTPS enforcement every other page
+// gets, which this page -- reachable by a not-yet-logged-in visitor --
+// used to skip entirely.
+include 'checkinstance.php';
 
 include_once 'config.php';
 include_once 'db.php';
@@ -17,9 +21,11 @@ $js = 'js/edit_users.js';
 include 'header.php';
 ?>
 
-<div id='content'>
+<div id='content' class='account-page'>
 
-<h1 class="title">New Account Signup Form</h1>
+<div class="account-card account-card-wide">
+<p class="account-eyebrow">UltraScan III &middot; LIMS</p>
+<h1 class="title">Create an account</h1>
 
 <?php
 // Are we being directed to enter the data?
@@ -47,31 +53,38 @@ else                  // Just display the captcha
 
 ?>
 
+<p class="account-new"><a href="login.php">&larr; Back to sign in</a></p>
+</div>
 </div>
 
 <?php
 
-include 'footer.php';
+include $common_dir . 'footer.php';
 exit();
 
 function enter_record( $message = '' )
 {
   if ( isset($message) && isset($_SESSION['POST']) )
   {
-    // Get posted information from register.php
-    $lname        = $_SESSION['POST']['lname'];
-    $fname        = $_SESSION['POST']['fname'];
-    $organization = $_SESSION['POST']['organization'];
-    $address      = $_SESSION['POST']['address'];
-    $city         = $_SESSION['POST']['city'];
-    $state        = $_SESSION['POST']['state'];
-    $zip          = $_SESSION['POST']['zip'];
-    $country      = $_SESSION['POST']['country'];
-    $phone        = $_SESSION['POST']['phone'];
+    // Get posted information from register.php. Escaped here, once, right
+    // after reading it back -- these values are re-shown below as HTML
+    // attribute values (value='...'), and this re-show path never used to
+    // run at all (the old session mismatch lost the values before it could),
+    // so a quote or markup in any of them -- a last name like "O'Brien", or
+    // a deliberate payload -- never had to be escaped before. It does now.
+    $lname        = htmlspecialchars( $_SESSION['POST']['lname'], ENT_QUOTES );
+    $fname        = htmlspecialchars( $_SESSION['POST']['fname'], ENT_QUOTES );
+    $organization = htmlspecialchars( $_SESSION['POST']['organization'], ENT_QUOTES );
+    $address      = htmlspecialchars( $_SESSION['POST']['address'], ENT_QUOTES );
+    $city         = htmlspecialchars( $_SESSION['POST']['city'], ENT_QUOTES );
+    $state        = htmlspecialchars( $_SESSION['POST']['state'], ENT_QUOTES );
+    $zip          = htmlspecialchars( $_SESSION['POST']['zip'], ENT_QUOTES );
+    $country      = htmlspecialchars( $_SESSION['POST']['country'], ENT_QUOTES );
+    $phone        = htmlspecialchars( $_SESSION['POST']['phone'], ENT_QUOTES );
 
     // email might have been unset
     if ( isset( $_SESSION['POST']['email'] ) )
-      $email = $_SESSION['POST']['email'];
+      $email = htmlspecialchars( $_SESSION['POST']['email'], ENT_QUOTES );
 
     unset( $_SESSION['POST'] );
 
@@ -83,55 +96,53 @@ function enter_record( $message = '' )
     <p>Please enter your contact information. All fields
        are required.</p>
 
-    <p class='message'>When entering your address, PLEASE MAKE SURE
-       it is a valid mailing address, since this will be used to
-       mail information to you.</p>
+    <p class='account-note'>Please provide a valid mailing address for correspondence.</p>
 
     <form action="register.php" method="post"
-          onsubmit='return validate( this );'>
+          class='onsubmit-return-validate-this'>
     <table cellspacing='0' cellpadding='10'>
       <thead>
         <tr><th colspan='2'>Personal Information</th></tr>
       </thead>
 
+      <tbody>
+
+      <tr><th><label for='register-fname'>First Name:</label></th>
+          <td><input type='text' name='fname' id='register-fname' size='40'
+                     maxlength='64' value='$fname' /></td></tr>
+      <tr><th><label for='register-lname'>Last Name:</label></th>
+          <td><input type='text' name='lname' id='register-lname' size='40'
+                     maxlength='64' value='$lname' /></td></tr>
+      <tr><th><label for='register-organization'>Organization:</label></th>
+          <td><input type='text' name='organization' id='register-organization' size='40'
+                     maxlength='128' value='$organization' /></td></tr>
+      <tr><th><label for='register-address'>Address:</label></th>
+          <td><input type='text' name='address' id='register-address' size='40'
+                     maxlength='128' value='$address' /></td></tr>
+      <tr><th><label for='register-city'>City:</label></th>
+          <td><input type='text' name='city' id='register-city' size='40'
+                     maxlength='64' value='$city' /></td></tr>
+      <tr><th><label for='register-state'>State (Province):</label></th>
+          <td><input type='text' name='state' id='register-state' size='40'
+                     maxlength='64' value='$state' /></td></tr>
+      <tr><th><label for='register-zip'>Postal Code (Zip):</label></th>
+          <td><input type='text' name='zip' id='register-zip' size='40'
+                     maxlength='16' value='$zip' /></td></tr>
+      <tr><th><label for='register-country'>Country:</label></th>
+          <td><input type='text' name='country' id='register-country' size='40'
+                     maxlength='64' value='$country' /></td></tr>
+      <tr><th><label for='register-phone'>Phone:</label></th>
+          <td><input type='text' name='phone' id='register-phone' size='40'
+                     maxlength='64' value='$phone' /></td></tr>
+      <tr><th><label for='register-email'>Email:</label></th>
+          <td><input type='text' name='email' id='register-email' size='40'
+                     maxlength='64' value='$email' /></td></tr>
+      </tbody>
       <tfoot>
         <tr><td colspan='2'><input type='submit' name='create'
                              value='Create New Account' /></td></tr>
       </tfoot>
 
-      <tbody>
-
-      <tr><th>First Name:</th>
-          <td><input type='text' name='fname' size='40'
-                     maxlength='64' value='$fname' /></td></tr>
-      <tr><th>Last Name:</th>
-          <td><input type='text' name='lname' size='40'
-                     maxlength='64' value='$lname' /></td></tr>
-      <tr><th>Organization:</th>
-          <td><input type='text' name='organization' size='40'
-                     maxlength='128' value='$organization' /></td></tr>
-      <tr><th>Address:</th>
-          <td><input type='text' name='address' size='40'
-                     maxlength='128' value='$address' /></td></tr>
-      <tr><th>City:</th>
-          <td><input type='text' name='city' size='40'
-                     maxlength='64' value='$city' /></td></tr>
-      <tr><th>State (Province):</th>
-          <td><input type='text' name='state' size='40'
-                     maxlength='64' value='$state' /></td></tr>
-      <tr><th>Postal Code (Zip):</th>
-          <td><input type='text' name='zip' size='40'
-                     maxlength='16' value='$zip' /></td></tr>
-      <tr><th>Country:</th>
-          <td><input type='text' name='country' size='40'
-                     maxlength='64' value='$country' /></td></tr>
-      <tr><th>Phone:</th>
-          <td><input type='text' name='phone' size='40'
-                     maxlength='64' value='$phone' /></td></tr>
-      <tr><th>Email:</th>
-          <td><input type='text' name='email' size='40'
-                     maxlength='64' value='$email' /></td></tr>
-      </tbody>
     </table>
     </form>
 
@@ -142,8 +153,8 @@ HTML;
 // Function to display a captcha and request human input
 function do_captcha( $msg = "" )
 {
-  $message = ( empty( $msg ) ) ? "" : "<p style='color:red;'>$msg</p>";
-  $act     = htmlentities($_SERVER['PHP_SELF']);
+  $message = ( empty( $msg ) ) ? "" : "<p class='text-red'>$msg</p>";
+  $act     = htmlentities($_SERVER['PHP_SELF'], ENT_COMPAT | ENT_HTML401);
   // Let's just use the random password function we already have
   $pw      = makeRandomPassword(6);
   $_SESSION['captcha'] = $pw;
@@ -151,17 +162,16 @@ function do_captcha( $msg = "" )
 echo<<<HTML
   <div id='captcha'>
 
-  $message
-
   <img src='create_captcha.php' alt='Captcha image' />
 
   <form action="$act" method="post">
-    <h3>Please enter the code above to proceed to new account request</h3>
+    <p><label for='captcha-answer'>Please enter the code above to proceed to new account request</label></p>
 
-    <p><input type='text' name='captcha' size='40' maxlength='10' /></p>
+    $message
+    <p><input type='text' name='captcha' id='captcha-answer' size='40' maxlength='10' /></p>
 
-    <p><input type='submit' name='enter_request' value='Enter Request' />
-       <input type='reset' /></p>
+    <p><input type='submit' name='enter_request' value='Continue' />
+       <input type='reset' value='Reset' /></p>
 
   </form>
 

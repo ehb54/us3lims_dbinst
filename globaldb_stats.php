@@ -69,7 +69,7 @@ include 'header.php';
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='diagnostic-page'>
 
   <h1 class="title">Global DB Statistics</h1>
   <!-- Place page content here -->
@@ -91,8 +91,8 @@ foreach ( $cluster_list as $key => $value )
 {
   $checked = ( array_key_exists( $key, $selected_clusters ) ) 
            ? " checked='checked'" : "" ;
-  $cluster_boxes .= "  <tr><td><input type='checkbox' name='$key' \n" .
-                    "                $checked />$key</td></tr>\n";
+  $cluster_boxes .= "  <tr><td><label><input type='checkbox' name='$key' \n" .
+                    "                $checked />$key</label></td></tr>\n";
 }
 $count_boxes = count( $cluster_list ) + 1;
 
@@ -126,7 +126,7 @@ HTML;
 </div>
 
 <?php
-include 'footer.php';
+include $common_dir . 'footer.php';
 exit();
 
 // Function to create a starting year dropdown list box
@@ -311,7 +311,7 @@ function by_quarter()
 
     <tfoot>
       <tr><td colspan='$column_count'><input type='button' value='Export'
-                     onclick='export_file();' />
+                     class='onclick-export-file' />
           </td></tr>
     </tfoot>
 
@@ -326,7 +326,7 @@ HTML;
   for ( $year = $start_year; $year <= $end_year; $year++ )
   {
     // Column headings
-    echo "  <tr style='background-color:#9CC4E4;'><th>Quarter/<br />\n" .
+    echo "  <tr class='bg-lightblue'><th>Quarter/<br />\n" .
          "          $year</th>\n";
     $export[$counter]['Quarter'] = $year;
     foreach ( $selected_clusters as $cluster => $shortname )

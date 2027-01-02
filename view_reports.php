@@ -7,6 +7,12 @@
  */
 include_once 'checkinstance.php';
 
+if ( ! isset( $_SESSION['id'] ) )
+{
+  header('Location: index.php');
+  exit();
+}
+
 $myID = $_SESSION['id'];
 
 include 'config.php';
@@ -24,7 +30,7 @@ include 'header.php';
 
 ?>
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='selector-page'>
 
   <h1 class="title">View Reports</h1>
   <!-- Place page content here -->
@@ -40,6 +46,7 @@ if ( isset( $_POST['change_cell'] ) )
    $triple_list = tripleList( $link, $reportID );
    $combo_info  = combo_info( $link, $reportID );
 
+  $change_handlers_js = asset_url( 'js/reports_install_change_handlers.js' );
   $text =<<<HTML
   <div id='personID'>$person_info</div>
   <div id='report_content'>
@@ -48,10 +55,7 @@ if ( isset( $_POST['change_cell'] ) )
     <div id='combos'>$combo_info</div>
   </div>
 
-  <script>
-    $('#people_select').change( change_person );
-    $('#run_select')   .change( change_run_select );
-  </script>
+  <script src='$change_handlers_js' type='text/javascript'></script>
 HTML;
 }
 
@@ -100,6 +104,7 @@ else
       $combo_info  = combo_info( $link, $reportID );
   }
 
+  $change_handlers_js = asset_url( 'js/reports_install_change_handlers.js' );
   $text =<<<HTML
   <div id='personID'>$person_info</div>
   <div id='report_content'>
@@ -108,10 +113,7 @@ else
     <div id='combos'>$combo_info</div>
   </div>
 
-  <script>
-    $('#people_select').change( change_person );
-    $('#run_select')   .change( change_run_select );
-  </script>
+  <script src='$change_handlers_js' type='text/javascript'></script>
 HTML;
 }
 
@@ -120,7 +122,7 @@ echo $text;
 </div>
 
 <?php
-include 'footer.php';
+include $common_dir . 'footer.php';
 exit();
 
 ?>

@@ -49,6 +49,10 @@ if ( isset($_POST['TIGRE']) )
     list( $cluster_name, $cluster_shortname, $queue ) = explode(":", $_POST['cluster'] );
     $gwhostid   = $_SESSION[ 'gwhostid' ] ?? 'uslims3';
     list( $cluster_name, $cluster_shortname, $queue ) = explode(":", $_POST['cluster'] );
+    // The select list is filtered for display only, so the posted name is
+    // checked here before it reaches the session or a submission.
+    require_authorized_cluster( $cluster_shortname );
+    $cluster_authorized = $cluster_shortname;
     if ( preg_match( "/alamo/", $gwhostid )  &&  $cluster_shortname == 'alamo' )
     {  // alamo-to-alamo uses alamo-local as cluster
       $cluster_shortname = 'alamo-local';
@@ -56,6 +60,8 @@ if ( isset($_POST['TIGRE']) )
     $_SESSION['cluster']              = array();
     $_SESSION['cluster']['name']      = $cluster_name;
     $_SESSION['cluster']['shortname'] = $cluster_shortname;
+    // The name checked above; lib/require_cluster.php checks it again at submit.
+    $_SESSION['cluster']['authorizedShortname'] = $cluster_authorized;
     if ( $cluster_shortname == 'jacinto' )
     {
       if ( isset($_SESSION['separate_datasets']) )
@@ -111,11 +117,7 @@ if ( $advanceLevel == 0 )
 $solute_count = 5;
 if ( isset($_GET['count']) )
 {
-  if ( $_GET['count'] < 1 ) $solute_count = 1;
-
-  else if ( $_GET['count'] > $max_buckets ) $solute_count = $max_buckets;
-
-  else $solute_count = $_GET['count'];
+  $solute_count = min( max( (int)$_GET['count'], 1 ), $max_buckets );
 }
   
 // Process initial bucket file upload, if present
@@ -150,7 +152,7 @@ foreach ( $_SESSION['request'] as $id => $request )
 
 echo <<<HTML
 <!-- Begin page content -->
-<div id='content'>
+<div id='content' class='workflow-page'>
 
   <h1 class="title">$page_title</h1>
   <!-- Place page content here -->
@@ -164,7 +166,7 @@ echo <<<HTML
        $file_info</p>
 
     <form enctype="multipart/form-data" action="{$_SERVER['PHP_SELF']}" method="post">
-      <fieldset style="background: #eeeeee">
+      <fieldset class='bg-gray'>
         <legend>Select File to Upload $soluteFile</legend>
         <input type="file" name="file-upload" size="30" accept=".dat"/>
         <input type="submit" name="upload_submit" value="Load Values"/>
@@ -176,9 +178,10 @@ echo <<<HTML
     <fieldset>
       <legend>Set Number of Solutes</legend>
       <br/>
-      Value: <input type='text' name='sol' id='sol'
-                    onchange='javascript:get_solute_count(this);' 
-                    value="$solute_count" size='10'/>
+      <label class="field-pair">Value: <input type='text' name='sol' id='sol'
+                    class='onchange-get-solute-count' 
+                    value="$solute_count" data-rendered-count="$solute_count"
+                    size='10'/></label>
                     Range: (Minimum:1 ~ Maximum:$max_buckets) 
     </fieldset>
   </form>
@@ -186,7 +189,8 @@ echo <<<HTML
 HTML;
 
   echo "<form name='Solutes' action='GA_2.php' method='post' " .
-       "      onsubmit='return validate_solutes( $solute_count );'>\n";
+       "      class='onsubmit-return-validate-solutes-args' " .
+       "      data-args='" . htmlspecialchars( json_encode( [ (int)$solute_count ] ), ENT_QUOTES ) . "' >\n";
 
   echo solute_setup( $buckets, $solute_count );
 
@@ -207,7 +211,7 @@ echo <<<HTML
 
 HTML;
 
-include 'footer.php';
+include $common_dir . 'footer.php';
 exit();
 
 // Function to display a varying number of solutes
@@ -230,14 +234,14 @@ HTML;
 
   $solute_text .= <<<HTML
     <div id='solutes-types'>
-      X-type       <input type='text' name='xtype' id='xtype'
-                    size='8' value='$xtype' />
-      Y-type       <input type='text' name='xtype' id='xtype'
-                    size='8' value='$ytype' />
-      Fixed-type   <input type='text' name='xtype' id='xtype'
-                    size='8' value='$ztype' />
-      Fixed-value  <input type='text' name='xtype' id='xtype'
-                    size='8' value='$zfixed' />
+      <label class="field-pair">X-type <input type='text' name='xtype' id='xtype'
+                    size='8' value='$xtype' /></label>
+      <label class="field-pair">Y-type <input type='text' name='xtype'
+                    size='8' value='$ytype' /></label>
+      <label class="field-pair">Fixed-type <input type='text' name='xtype'
+                    size='8' value='$ztype' /></label>
+      <label class="field-pair">Fixed-value <input type='text' name='xtype'
+                    size='8' value='$zfixed' /></label>
     </div>
     <br/><br/>
 HTML;
@@ -251,14 +255,14 @@ HTML;
 
     $solute_text .= <<<HTML
       <div id='solutes{$i}'>
-        Solute $i: $xlo   <input type='text' name='{$i}_xmin' id='{$i}_xmin' 
-                                   size='8' value='$x_min' />
-                   $xhi   <input type='text' name='{$i}_xmax' id='{$i}_xmax'
-                                   size='8' value='$x_max' />
-                   $ylo   <input type='text' name='{$i}_ymin' id='{$i}_ymin'
-                                   size='5' value='$y_min' />
-                   $yhi   <input type='text' name='{$i}_ymax' id='{$i}_ymax'
-                                   size='5' value='$y_max' />
+        <label class="field-pair">Solute $i: $xlo <input type='text' name='{$i}_xmin' id='{$i}_xmin'
+                                   size='8' value='$x_min' /></label>
+                   <label class="field-pair">$xhi <input type='text' name='{$i}_xmax' id='{$i}_xmax'
+                                   size='8' value='$x_max' /></label>
+                   <label class="field-pair">$ylo <input type='text' name='{$i}_ymin' id='{$i}_ymin'
+                                   size='5' value='$y_min' /></label>
+                   <label class="field-pair">$yhi <input type='text' name='{$i}_ymax' id='{$i}_ymax'
+                                   size='5' value='$y_max' /></label>
       </div>
       <br/><br/>
 HTML;
@@ -266,7 +270,7 @@ HTML;
 
   $solute_text .= <<<HTML
     <input class='submit' type='button'
-           onclick="window.location='GA_1.php'" value='Setup GA Control'/>
+           class='onclick-window-location-arg' data-arg='GA_1.php' value='Setup GA Control'/>
     <input type='hidden' name='solute-value' value="$count"/>
     <input type='hidden' name='x-type' value="$xtype"/>
     <input type='hidden' name='y-type' value="$ytype"/>
