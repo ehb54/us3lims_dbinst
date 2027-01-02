@@ -33,7 +33,9 @@ HTML;
 // Function to display PMGC options
 function PMGC_option()
 {
-    global $global_cluster_details;
+    global $global_cluster_details, $class_dir;
+    if ( isset( $class_dir ) && is_file( $class_dir . 'jobsubmit.php' ) )
+        require_once $class_dir . 'jobsubmit.php';
 
     $cluster_msg = "<tr><th>Cluster</th><th class='text-center'>Time limit</th></tr>";
 
@@ -58,10 +60,19 @@ function PMGC_option()
             ) {
             continue;
         }
+        // The submission planner owns pinned defaults. Older common versions
+        // can only tell us the configured cap, which may be absent.
+        $pinned = is_callable( [ 'jobsubmit', 'pinned_walltime_minutes' ] )
+            ? jobsubmit::pinned_walltime_minutes( $v ) : null;
+        $minutes = $pinned ?? (int) ( $v['maxtime'] ?? 0 );
+        if ( $minutes > 0 )
+            $limit = $minutes % 60 ? "$minutes min" : ( $minutes / 60 ) . ' h';
+        else
+            $limit = $pinned === 0 ? 'Unlimited' : 'Variable';
         $cluster_msg .=
             "<tr><td>$k</td>"
             . "<td class='text-center'>"
-            . sprintf( "%d h", $v['maxtime'] / 60 )
+            . $limit
             . "</td></tr>"
             ;
     }
