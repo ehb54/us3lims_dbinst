@@ -158,12 +158,15 @@ function do_update($link)
       if ( !write_audit_row( $link, $ID, $before['email'], $name, 'UPDATE',
                              $diff['old'], $diff['new'], 'My Profile', $actor ) )
         throw new RuntimeException( 'Profile audit failed' );
-    } );
+    }, $no_column );
     if ( !$saved )
     {
-      $_SESSION['message'] = $duplicate_email
-        ? 'That email address is already registered to another account. Changes were not recorded.'
-        : 'Your profile could not be saved. Please try again.';
+      if ( $duplicate_email )
+        $_SESSION['message'] = 'That email address is already registered to another account. Changes were not recorded.';
+      else if ( $no_column )
+        $_SESSION['message'] = 'Your profile could not be saved. Please contact the system administrator.';
+      else
+        $_SESSION['message'] = 'Your profile could not be saved. Please try again.';
       header( "Location: {$_SERVER['PHP_SELF']}" );
       exit();
     }

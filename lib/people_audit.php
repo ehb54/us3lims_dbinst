@@ -100,7 +100,7 @@ function ensure_audit_flag_column( $link )
   if ( (int) mysqli_fetch_row( $res )[ 0 ] > 0 )
     return true;
   error_log( 'people_audit lacks the created_at_utc column, so account changes are refused:'
-           . ' run uslims_upgrade.php --apply on the LIMS host' );
+           . ' run uslims_upgrade.php --apply on the LIMS host or php migrate_people_audit_utc.php --apply on an already upgraded host' );
   return false;
 }
 
@@ -186,13 +186,17 @@ function audit_account_creation( $link, $personID, $self_registration = false )
 }
 
 // The callback must throw on failure. Keep mail and session changes outside.
-function save_with_account_audit( $link, $save )
+function save_with_account_audit( $link, $save, &$no_column = null )
 {
+  $no_column = false;
   $started = false;
   try
   {
     if ( !ensure_audit_flag_column( $link ) )   // logs the reason
+    {
+      $no_column = true;
       return false;
+    }
     if ( !$link->begin_transaction() )
       throw new RuntimeException( 'Could not start account transaction', audit_errno( $link ) );
     $started = true;

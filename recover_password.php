@@ -83,11 +83,13 @@ $saved = save_with_account_audit( $link, function () use ( $link, $db_password, 
   if ( !write_audit_row( $link, $personID, $stored_email, trim( $fname . ' ' . $lname ),
                          'UPDATE', null, [ 'passwordReset' => true ], 'Password recovery', $actor ) )
     throw new RuntimeException( 'Password recovery audit failed' );
-} );
+}, $no_column );
 
 if ( !$saved )
 {
-  $message = 'Your password could not be reset. Please try again.';
+  $message = $no_column
+    ? 'Your password could not be reset. Please contact the system administrator.'
+    : 'Your password could not be reset. Please try again.';
   include 'lost_password.php';
   exit();
 }
